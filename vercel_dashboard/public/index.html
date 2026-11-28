@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Impact Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Campus Impact Dashboard</h1>
+    <div class="actions">
+      <button id="refreshBtn" type="button">Refresh</button>
+      <button id="exportCsvBtn" type="button">Export CSV</button>
+      <button id="exportPdfBtn" type="button">Export PDF</button>
+      <button id="logoutBtn" type="button" hidden>Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="loginSection" class="card" hidden>
+      <h2>Enter dashboard password</h2>
+      <form id="loginForm">
+        <input id="passwordInput" type="password" placeholder="Password" autocomplete="current-password" required />
+        <button type="submit">Unlock</button>
+      </form>
+      <p id="loginError" class="error" hidden></p>
+    </section>
+
+    <section id="dashboardSection" hidden>
+      <div class="summary">
+        <div class="stat"><span class="stat-label">Total submissions</span><span id="statTotal" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Showing</span><span id="statShowing" class="stat-value">0</span></div>
+        <div class="stat"><span class="stat-label">Last refresh</span><span id="statRefresh" class="stat-value">—</span></div>
+      </div>
+
+      <div class="toolbar">
+        <input id="searchInput" type="search" placeholder="Search across all fields..." />
+        <select id="columnFilter" title="Restrict search to one column"></select>
+      </div>
+
+      <div class="toolbar">
+        <label class="inline">Date field
+          <select id="dateField" title="Which column holds the date"></select>
+        </label>
+        <label class="inline">From <input id="dateFrom" type="date" /></label>
+        <label class="inline">To <input id="dateTo" type="date" /></label>
+        <button id="clearDatesBtn" type="button" class="ghost">Clear dates</button>
+      </div>
+
+      <div class="charts">
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>Counts by</h3>
+            <select id="chartGroupBy" title="Group counts by this column"></select>
+          </div>
+          <canvas id="countChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>Submissions over time</h3>
+            <select id="timeBucket" title="Time bucket">
+              <option value="day">By day</option>
+              <option value="week">By week</option>
+              <option value="month" selected>By month</option>
+            </select>
+          </div>
+          <canvas id="timeChart"></canvas>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead><tr id="tableHead"></tr></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <p id="emptyState" class="empty" hidden>No submissions match your filter.</p>
+    </section>
+
+    <section id="loadingSection" class="card" hidden>
+      <p>Loading submissions from KoboToolbox...</p>
+    </section>
+
+    <section id="errorSection" class="card" hidden>
+      <h2>Something went wrong</h2>
+      <p id="errorMessage" class="error"></p>
+      <button id="retryBtn" type="button">Retry</button>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
