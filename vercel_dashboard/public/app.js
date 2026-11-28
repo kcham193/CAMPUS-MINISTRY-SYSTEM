@@ -108,6 +108,7 @@
 
   // ─── FETCH ─────────────────────────────────────────────────────
   async function fetchSubmissions() {
+    const hadPassword = !!state.password;
     els.errorState.hidden = true;
     els.loadingState.hidden = false;
     try {
@@ -117,7 +118,7 @@
       if (res.status === 401) {
         state.password = "";
         sessionStorage.removeItem(STORAGE_KEY);
-        showLogin("Incorrect password.");
+        showLogin(hadPassword ? "Incorrect password." : "");
         return;
       }
       if (!res.ok) {
@@ -826,5 +827,7 @@
 
   // ─── BOOT ──────────────────────────────────────────────────────
   if (!location.hash) location.hash = "#/dashboard";
+  if (state.password) showAppShell();
+  else showLogin();
   fetchSubmissions();
 })();
