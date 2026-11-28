@@ -151,10 +151,8 @@
           <div class="stat-tile fade-up fade-up-3">
             <div class="tile-icon" style="background:rgba(92,133,245,.15)"><i class="bi bi-building-fill" style="color:#5c85f5"></i></div>
             <div class="tile-value" id="statUnique">0</div>
-            <div class="tile-label" id="statUniqueLabel">Unique Universities</div>
-            <div class="tile-sub">
-              <select id="uniqueFieldPicker" class="mini-select" title="Count distinct values of"></select>
-            </div>
+            <div class="tile-label">Universities Reached</div>
+            <div class="tile-sub" id="statUniqueSub">Case-normalized count</div>
           </div>
 
           <div class="stat-tile fade-up fade-up-4">
@@ -168,20 +166,20 @@
         <div class="grid-2" style="margin-bottom:24px">
           <div class="card-ci fade-up fade-up-2">
             <div class="card-ci-header">
-              <div class="card-ci-title"><i class="bi bi-bullseye" style="color:var(--gold)"></i> Breakdown by Category</div>
-              <select id="ringFieldPicker" class="mini-select" title="Group by"></select>
+              <div class="card-ci-title"><i class="bi bi-bullseye" style="color:var(--gold)"></i> Preferred Category Progress</div>
+              <span class="badge-ci badge-type" style="font-size:10px;padding:3px 8px">vs targets</span>
             </div>
             <div class="card-ci-body">
               <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
                 <div class="goal-ring-wrap" style="flex-shrink:0">
                   <canvas id="ringChart" width="160" height="160"></canvas>
                   <div class="goal-ring-center">
-                    <div class="big-num" id="ringCenterNum">0%</div>
-                    <div class="big-label">Overall</div>
+                    <div class="big-num" id="ringCenterNum">0</div>
+                    <div class="big-label">Students</div>
                   </div>
                 </div>
-                <div style="flex:1;min-width:200px" id="categoryList">
-                  <div class="empty-hint">Pick a column above to see the breakdown.</div>
+                <div style="flex:1;min-width:220px" id="categoryList">
+                  <div class="empty-hint">Preferred category column not detected in your Kobo form.</div>
                 </div>
               </div>
             </div>

@@ -3,7 +3,7 @@
   const WIDTHS_KEY = "campus_impact_column_widths";
   const PREFS_KEY = "campus_impact_prefs";
   const HIDDEN_PREFIXES = ["_", "formhub/", "meta/"];
-  const ALWAYS_SHOW = new Set(["_submission_time", "_submitted_by"]);
+  const ALWAYS_SHOW = new Set(["_submission_time"]);
   const GOAL = 3000;
   const CHART_PALETTE = [
     "#c8921a", "#5c85f5", "#2ecc71", "#ab7cf5", "#e67e22",
@@ -12,85 +12,71 @@
   ];
   const MAX_SLICES = 12;
 
+  // ─── CATEGORY TARGETS (from Django seed_data) ──────────────────
+  const CATEGORY_TARGETS = [
+    { key: "gospel",    label: "Minister's Calling for Gospel",         target: 50,  color: "#c49a1a", patterns: [/gospel/i, /minister/i] },
+    { key: "political", label: "Political & Government Faithful Leaders", target: 100, color: "#8b1a1a", patterns: [/politic/i, /govern/i] },
+    { key: "worship",   label: "Worship & Praises",                     target: 300, color: "#2d6e2d", patterns: [/worship/i, /prais/i] },
+    { key: "business",  label: "Business and Investors",                target: 200, color: "#1a3a8f", patterns: [/business/i, /invest/i] },
+    { key: "career",    label: "Careers and Faithful Workers",          target: 350, color: "#6b2d8b", patterns: [/career/i, /work/i] },
+    { key: "content",   label: "Content Creators",                      target: null,color: "#2980b9", patterns: [/content/i, /creator/i] },
+  ];
+
+  // ─── COLUMN PATTERNS — detect Kobo fields regardless of exact name
+  const COLUMN_PATTERNS = [
+    { key: "name",       display: "Student Name",       patterns: [/full.?name/i, /student.?name/i, /^fullname$/i, /^name$/i] },
+    { key: "email",      display: "Email",              patterns: [/e-?mail/i] },
+    { key: "phone",      display: "Phone",              patterns: [/phone/i, /mobile/i, /^tel$/i] },
+    { key: "university", display: "University",         patterns: [/facility/i, /university/i, /institution/i, /^school$/i, /^college$/i, /campus/i] },
+    { key: "category",   display: "Preferred Category", patterns: [/preferred.*categor/i, /^categor/i, /calling/i, /ministry.*area/i] },
+  ];
+
   // ─── DOM REFS ──────────────────────────────────────────────────
   const $ = (id) => document.getElementById(id);
   const els = {
-    loginScreen: $("loginScreen"),
-    loginForm: $("loginForm"),
-    passwordInput: $("passwordInput"),
+    loginScreen: $("loginScreen"), loginForm: $("loginForm"), passwordInput: $("passwordInput"),
     loginError: $("loginError"),
-    appShell: $("appShell"),
-    sidebar: $("sidebar"),
-    sidebarOverlay: $("sidebarOverlay"),
-    menuToggle: $("menuToggle"),
-    topbarTitle: $("topbarTitle"),
-    refreshBtn: $("refreshBtn"),
-    logoutBtn: $("logoutBtn"),
-    loadingState: $("loadingState"),
-    errorState: $("errorState"),
-    errorText: $("errorText"),
-    retryBtn: $("retryBtn"),
-    // pages
-    pageDashboard: $("pageDashboard"),
-    pageSubmissions: $("pageSubmissions"),
-    pageReports: $("pageReports"),
-    // dashboard
+    appShell: $("appShell"), sidebar: $("sidebar"), sidebarOverlay: $("sidebarOverlay"),
+    menuToggle: $("menuToggle"), topbarTitle: $("topbarTitle"),
+    refreshBtn: $("refreshBtn"), logoutBtn: $("logoutBtn"),
+    loadingState: $("loadingState"), errorState: $("errorState"),
+    errorText: $("errorText"), retryBtn: $("retryBtn"),
+    pageDashboard: $("pageDashboard"), pageSubmissions: $("pageSubmissions"), pageReports: $("pageReports"),
     statTotal: $("statTotal"),
-    statProgressBar: $("statProgressBar"),
-    statProgressLabel: $("statProgressLabel"),
+    statProgressBar: $("statProgressBar"), statProgressLabel: $("statProgressLabel"),
     statRecent: $("statRecent"),
-    statUnique: $("statUnique"),
-    statUniqueLabel: $("statUniqueLabel"),
-    uniqueFieldPicker: $("uniqueFieldPicker"),
+    statUnique: $("statUnique"), statUniqueSub: $("statUniqueSub"),
     statRemaining: $("statRemaining"),
-    ringFieldPicker: $("ringFieldPicker"),
-    ringChart: $("ringChart"),
-    ringCenterNum: $("ringCenterNum"),
-    categoryList: $("categoryList"),
-    timeBucketPicker: $("timeBucketPicker"),
-    growthChart: $("growthChart"),
-    barFieldPicker: $("barFieldPicker"),
-    barChart: $("barChart"),
+    ringChart: $("ringChart"), ringCenterNum: $("ringCenterNum"), categoryList: $("categoryList"),
+    timeBucketPicker: $("timeBucketPicker"), growthChart: $("growthChart"),
+    barFieldPicker: $("barFieldPicker"), barChart: $("barChart"),
     recentSubmissionsList: $("recentSubmissionsList"),
     fieldSummaryList: $("fieldSummaryList"),
-    dashDownloadPdf: $("dashDownloadPdf"),
-    navDownloadPdf: $("navDownloadPdf"),
-    // submissions
-    searchInput: $("searchInput"),
-    columnFilter: $("columnFilter"),
-    dateField: $("dateField"),
-    dateFrom: $("dateFrom"),
-    dateTo: $("dateTo"),
+    dashDownloadPdf: $("dashDownloadPdf"), navDownloadPdf: $("navDownloadPdf"),
+    searchInput: $("searchInput"), columnFilter: $("columnFilter"),
+    dateField: $("dateField"), dateFrom: $("dateFrom"), dateTo: $("dateTo"),
     clearDatesBtn: $("clearDatesBtn"),
-    tableHead: $("tableHead"),
-    tableBody: $("tableBody"),
-    emptyState: $("emptyState"),
-    subsStatTotal: $("subsStatTotal"),
-    subsStatShowing: $("subsStatShowing"),
-    subsStatCols: $("subsStatCols"),
-    subsStatRefresh: $("subsStatRefresh"),
-    exportCsvBtn: $("exportCsvBtn"),
-    exportPdfBtn: $("exportPdfBtn"),
-    // reports
-    reportDateFrom: $("reportDateFrom"),
-    reportDateTo: $("reportDateTo"),
-    reportPdfBtn: $("reportPdfBtn"),
-    reportCsvBtn: $("reportCsvBtn"),
-    reportTotal: $("reportTotal"),
-    reportInRange: $("reportInRange"),
-    reportFields: $("reportFields"),
-    reportEarliest: $("reportEarliest"),
+    tableHead: $("tableHead"), tableBody: $("tableBody"), emptyState: $("emptyState"),
+    subsStatTotal: $("subsStatTotal"), subsStatShowing: $("subsStatShowing"),
+    subsStatCols: $("subsStatCols"), subsStatRefresh: $("subsStatRefresh"),
+    exportCsvBtn: $("exportCsvBtn"), exportPdfBtn: $("exportPdfBtn"),
+    reportDateFrom: $("reportDateFrom"), reportDateTo: $("reportDateTo"),
+    reportPdfBtn: $("reportPdfBtn"), reportCsvBtn: $("reportCsvBtn"),
+    reportTotal: $("reportTotal"), reportInRange: $("reportInRange"),
+    reportFields: $("reportFields"), reportEarliest: $("reportEarliest"),
   };
 
   // ─── STATE ─────────────────────────────────────────────────────
   const state = {
     password: sessionStorage.getItem(STORAGE_KEY) || "",
     rows: [],
-    columns: [],
-    categoricalColumns: [],
+    columns: [],              // all Kobo columns (after hiding system fields)
+    visibleColumns: [],       // columns to show in Submissions table (whitelist)
+    knownColumns: {},         // { name: "...", email: "...", university: "...", category: "...", phone: "..." }
+    displayNames: {},         // { rawCol: "Friendly Name" }
     dateColumns: [],
-    sortBy: null,
-    sortDir: 1,
+    categoricalColumns: [],
+    sortBy: null, sortDir: 1,
     columnWidths: loadJson(WIDTHS_KEY, {}),
     prefs: loadJson(PREFS_KEY, {}),
     lastRefresh: null,
@@ -129,6 +115,7 @@
       state.rows = Array.isArray(data.results) ? data.results : [];
       state.lastRefresh = new Date();
       buildColumns();
+      normalizeUniversityValues();
       ensureDefaults();
       populatePickers();
       els.loadingState.hidden = true;
@@ -170,13 +157,40 @@
     state.columns = Array.from(seen);
     state.dateColumns = detectDateColumns();
     state.categoricalColumns = detectCategoricalColumns();
+
+    // Detect known semantic columns
+    state.knownColumns = {};
+    for (const col of state.columns) {
+      for (const def of COLUMN_PATTERNS) {
+        if (state.knownColumns[def.key]) continue; // first match wins
+        if (def.patterns.some(p => p.test(col))) state.knownColumns[def.key] = col;
+      }
+    }
+
+    // Build visible columns whitelist (in logical reading order)
+    const order = ["name", "email", "phone", "university", "category"];
+    state.visibleColumns = order
+      .map(k => state.knownColumns[k])
+      .filter(Boolean);
+    // Always include submission time if available (helpful context)
+    if (state.columns.includes("_submission_time") && !state.visibleColumns.includes("_submission_time")) {
+      state.visibleColumns.push("_submission_time");
+    }
+    // Fallback: if nothing was detected, show everything so user isn't stuck with blank table
+    if (state.visibleColumns.length === 0) state.visibleColumns = state.columns.slice();
+
+    // Display name map
+    state.displayNames = {};
+    for (const [key, col] of Object.entries(state.knownColumns)) {
+      const def = COLUMN_PATTERNS.find(d => d.key === key);
+      if (def) state.displayNames[col] = def.display;
+    }
+    state.displayNames["_submission_time"] = "Submitted";
   }
 
   function detectDateColumns() {
     const candidates = new Set();
-    for (const c of state.columns) {
-      if (/time|date|_at$|start|end/i.test(c)) candidates.add(c);
-    }
+    for (const c of state.columns) if (/time|date|_at$|start|end/i.test(c)) candidates.add(c);
     const confirmed = [];
     for (const c of candidates) {
       let ok = 0, checked = 0;
@@ -205,10 +219,68 @@
         uniq.add(typeof v === "object" ? JSON.stringify(v) : String(v));
         if (uniq.size > 100) break;
       }
-      // Heuristic: finite distinct set of values, not every-value-unique
       if (total > 0 && uniq.size <= Math.max(50, total * 0.9)) result.push(c);
     }
     return result;
+  }
+
+  // ─── UNIVERSITY NAME CLEANUP ───────────────────────────────────
+  // Normalize so "EASTC" / "Eastc" / " eastc " all collapse to "EASTC".
+  function normalizeUniversityValues() {
+    const col = state.knownColumns.university;
+    if (!col) return;
+    for (const row of state.rows) {
+      const v = row[col];
+      if (v == null || v === "") continue;
+      if (typeof v === "object") continue;
+      row[col] = String(v).trim().replace(/\s+/g, " ").toUpperCase();
+    }
+  }
+
+  function uniqueUniversityCount() {
+    const col = state.knownColumns.university;
+    if (!col) return 0;
+    const set = new Set();
+    for (const row of state.rows) {
+      const v = row[col];
+      if (v != null && v !== "") set.add(String(v));
+    }
+    return set.size;
+  }
+
+  // ─── CATEGORY MATCHING ─────────────────────────────────────────
+  function categorizeValue(raw) {
+    if (raw == null || raw === "") return [];
+    const s = typeof raw === "object" ? JSON.stringify(raw) : String(raw);
+    // Try whole-string match first (for phrases like "Minister's Calling for Gospel")
+    const whole = [];
+    for (const cat of CATEGORY_TARGETS) {
+      if (cat.patterns.some(p => p.test(s))) whole.push(cat.key);
+    }
+    if (whole.length > 0) return [...new Set(whole)];
+    // Fallback: tokenize for multi-select values like "gospel worship"
+    const parts = s.split(/[\s;,|]+/).filter(Boolean);
+    const matches = new Set();
+    for (const part of parts) {
+      for (const cat of CATEGORY_TARGETS) {
+        if (cat.patterns.some(p => p.test(part))) matches.add(cat.key);
+      }
+    }
+    return Array.from(matches);
+  }
+
+  function countCategoriesByKey() {
+    const counts = {};
+    for (const cat of CATEGORY_TARGETS) counts[cat.key] = 0;
+    counts.__unknown = 0;
+    const col = state.knownColumns.category;
+    if (!col) return counts;
+    for (const row of state.rows) {
+      const keys = categorizeValue(row[col]);
+      if (keys.length === 0) counts.__unknown++;
+      else for (const k of keys) counts[k]++;
+    }
+    return counts;
   }
 
   function ensureDefaults() {
@@ -218,36 +290,37 @@
         ? "_submission_time"
         : (state.dateColumns[0] || "");
     }
-    const firstCat = state.categoricalColumns[0] || state.columns[0] || "";
-    const secondCat = state.categoricalColumns[1] || firstCat;
-    if (!p.ringField || !state.columns.includes(p.ringField)) p.ringField = firstCat;
-    if (!p.barField || !state.columns.includes(p.barField)) p.barField = secondCat;
-    if (!p.uniqueField || !state.columns.includes(p.uniqueField)) p.uniqueField = firstCat;
+    // Default the configurable bar chart to the detected university column, else first categorical
+    const defaultBar = state.knownColumns.university || state.categoricalColumns[0] || state.columns[0] || "";
+    if (!p.barField || !state.columns.includes(p.barField)) p.barField = defaultBar;
     if (!p.timeBucket) p.timeBucket = "month";
     savePrefs();
   }
 
   function populatePickers() {
-    const columnOpts = (sel, cols, value) => {
-      sel.innerHTML = cols.map(c => `<option value="${attr(c)}">${esc(c)}</option>`).join("");
-      if (value && cols.includes(value)) sel.value = value;
-    };
     const emptyFirstOpts = (sel, label, cols, value) => {
       sel.innerHTML = `<option value="">${label}</option>` +
-        cols.map(c => `<option value="${attr(c)}">${esc(c)}</option>`).join("");
+        cols.map(c => `<option value="${attr(c)}">${esc(displayName(c))}</option>`).join("");
+      if (value && cols.includes(value)) sel.value = value;
+    };
+    const columnOpts = (sel, cols, value) => {
+      sel.innerHTML = cols.map(c => `<option value="${attr(c)}">${esc(displayName(c))}</option>`).join("");
       if (value && cols.includes(value)) sel.value = value;
     };
 
-    emptyFirstOpts(els.columnFilter, "All columns", state.columns, "");
+    // Submissions filters — restrict to visible columns so dropdowns stay short
+    const visible = state.visibleColumns.length ? state.visibleColumns : state.columns;
+    emptyFirstOpts(els.columnFilter, "All columns", visible, "");
     emptyFirstOpts(els.dateField, "(no date filter)", state.dateColumns, state.prefs.dateField);
-    columnOpts(els.uniqueFieldPicker, state.columns, state.prefs.uniqueField);
-    columnOpts(els.ringFieldPicker, state.columns, state.prefs.ringField);
     columnOpts(els.barFieldPicker, state.columns, state.prefs.barField);
     els.timeBucketPicker.value = state.prefs.timeBucket || "month";
 
-    // Report dates mirror submissions' range if set
     if (state.prefs.dateFrom) { els.dateFrom.value = state.prefs.dateFrom; els.reportDateFrom.value = state.prefs.dateFrom; }
     if (state.prefs.dateTo) { els.dateTo.value = state.prefs.dateTo; els.reportDateTo.value = state.prefs.dateTo; }
+  }
+
+  function displayName(col) {
+    return state.displayNames[col] || col;
   }
 
   // ─── ROUTER ────────────────────────────────────────────────────
@@ -284,10 +357,9 @@
     animateNumber(els.statRemaining, Math.max(GOAL - total, 0));
     requestAnimationFrame(() => {
       els.statProgressBar.style.width = progress + "%";
-      els.statProgressLabel.textContent = `${progress}% achieved`;
+      els.statProgressLabel.textContent = `${progress}% of 3,000 goal`;
     });
 
-    // Recent (last 30 days) — based on selected date field if available
     const dateCol = state.prefs.dateField || (state.dateColumns.includes("_submission_time") ? "_submission_time" : state.dateColumns[0]);
     let recent = 0;
     if (dateCol) {
@@ -299,77 +371,78 @@
     }
     animateNumber(els.statRecent, recent);
 
-    // Unique values of the chosen field
-    const uniqField = state.prefs.uniqueField;
-    const uniqSet = new Set();
-    if (uniqField) {
-      for (const row of state.rows) {
-        const v = row[uniqField];
-        if (v != null && v !== "") uniqSet.add(typeof v === "object" ? JSON.stringify(v) : String(v));
-      }
-    }
-    animateNumber(els.statUnique, uniqSet.size);
-    els.statUniqueLabel.textContent = uniqField ? `Unique ${uniqField}` : "Unique values";
+    const uniCount = uniqueUniversityCount();
+    animateNumber(els.statUnique, uniCount);
+    els.statUniqueSub.textContent = state.knownColumns.university
+      ? `from "${state.knownColumns.university}" (case-normalized)`
+      : "No university field detected";
 
-    renderRingChart();
+    renderCategoryProgress();
     renderGrowthChart();
     renderBarChart();
     renderRecentSubmissions();
     renderFieldSummary();
   }
 
-  function groupCounts(col) {
-    const counts = {};
-    for (const row of state.rows) {
-      const raw = row[col];
-      const key = raw == null || raw === "" ? "(empty)" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
-      counts[key] = (counts[key] || 0) + 1;
-    }
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }
-
-  function renderRingChart() {
+  function renderCategoryProgress() {
     if (state.charts.ring) { state.charts.ring.destroy(); state.charts.ring = null; }
-    const col = state.prefs.ringField;
-    if (!col) { els.categoryList.innerHTML = '<div class="empty-hint">Pick a column to see the breakdown.</div>'; return; }
-    const entries = groupCounts(col);
-    const top = entries.slice(0, MAX_SLICES);
-    const otherCount = entries.slice(MAX_SLICES).reduce((s, [, n]) => s + n, 0);
-    if (otherCount > 0) top.push(["(other)", otherCount]);
+    const col = state.knownColumns.category;
+    if (!col) {
+      els.ringCenterNum.textContent = "0";
+      els.categoryList.innerHTML = '<div class="empty-hint">Preferred category column not detected in your Kobo form.</div>';
+      return;
+    }
 
-    const total = top.reduce((s, [, n]) => s + n, 0);
-    const colors = top.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]);
+    const counts = countCategoriesByKey();
+    const total = CATEGORY_TARGETS.reduce((s, c) => s + (counts[c.key] || 0), 0);
+    els.ringCenterNum.textContent = total.toLocaleString();
 
     state.charts.ring = new Chart(els.ringChart, {
       type: "doughnut",
       data: {
-        labels: top.map(e => e[0]),
-        datasets: [{ data: top.map(e => e[1]), backgroundColor: colors, borderWidth: 2, borderColor: "#fff", hoverOffset: 6 }],
+        labels: CATEGORY_TARGETS.map(c => c.label),
+        datasets: [{
+          data: CATEGORY_TARGETS.map(c => counts[c.key] || 0),
+          backgroundColor: CATEGORY_TARGETS.map(c => c.color),
+          borderWidth: 2, borderColor: "#fff", hoverOffset: 6,
+        }],
       },
       options: {
         cutout: "68%",
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } } },
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: ctx => {
+            const cat = CATEGORY_TARGETS[ctx.dataIndex];
+            const tgt = cat.target == null ? "no target" : `target ${cat.target}`;
+            return ` ${ctx.label}: ${ctx.raw} (${tgt})`;
+          } } },
+        },
         animation: { animateRotate: true, duration: 900 },
       },
     });
 
-    els.ringCenterNum.textContent = total.toLocaleString();
-
-    els.categoryList.innerHTML = top.map(([label, count], i) => {
-      const pct = total ? Math.round((count / total) * 100) : 0;
-      const color = colors[i];
+    els.categoryList.innerHTML = CATEGORY_TARGETS.map(cat => {
+      const count = counts[cat.key] || 0;
+      const hasTarget = cat.target != null;
+      const pct = hasTarget ? Math.min(Math.round((count / cat.target) * 100), 100) : null;
+      const rightText = hasTarget ? `${count}/${cat.target}` : `${count} · no target`;
+      const barWidth = hasTarget ? pct + "%" : "100%";
+      const barStyle = hasTarget
+        ? `background:${cat.color};width:${barWidth}`
+        : `background:${cat.color};opacity:0.25;width:100%`;
       return `
         <div class="cat-row">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">
             <div style="display:flex;align-items:center;gap:8px;min-width:0">
-              <span style="width:10px;height:10px;border-radius:50%;background:${color};display:inline-block;flex-shrink:0"></span>
-              <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</span>
+              <span style="width:10px;height:10px;border-radius:50%;background:${cat.color};display:inline-block;flex-shrink:0"></span>
+              <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cat.label)}</span>
             </div>
-            <span style="font-size:12px;color:var(--muted);flex-shrink:0;margin-left:8px">${count} · ${pct}%</span>
+            <span style="font-size:12px;color:var(--muted);flex-shrink:0">${rightText}${hasTarget ? ` · ${pct}%` : ""}</span>
           </div>
-          <div class="ci-progress"><div class="ci-progress-bar" style="background:${color};width:${pct}%"></div></div>
+          <div class="ci-progress"><div class="ci-progress-bar" style="${barStyle}"></div></div>
         </div>`;
-    }).join("");
+    }).join("") +
+    (counts.__unknown > 0 ? `<div style="font-size:11px;color:var(--muted);text-align:center;padding:8px 0 0">${counts.__unknown} uncategorized submission${counts.__unknown === 1 ? "" : "s"}</div>` : "");
   }
 
   function renderGrowthChart() {
@@ -397,20 +470,14 @@
         datasets: [{
           label: "Submissions",
           data: sorted.map(e => e[1]),
-          borderColor: "#c8921a",
-          backgroundColor: grad,
-          borderWidth: 2.5,
-          tension: 0.4,
-          fill: true,
-          pointBackgroundColor: "#c8921a",
-          pointBorderColor: "#fff",
-          pointBorderWidth: 2,
-          pointRadius: 4,
+          borderColor: "#c8921a", backgroundColor: grad,
+          borderWidth: 2.5, tension: 0.4, fill: true,
+          pointBackgroundColor: "#c8921a", pointBorderColor: "#fff",
+          pointBorderWidth: 2, pointRadius: 4,
         }],
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { color: "rgba(0,0,0,0.04)" } },
@@ -425,7 +492,13 @@
     if (state.charts.bar) { state.charts.bar.destroy(); state.charts.bar = null; }
     const col = state.prefs.barField;
     if (!col) return;
-    const entries = groupCounts(col);
+    const counts = {};
+    for (const row of state.rows) {
+      const raw = row[col];
+      const key = raw == null || raw === "" ? "(empty)" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
     const top = entries.slice(0, MAX_SLICES);
     const otherCount = entries.slice(MAX_SLICES).reduce((s, [, n]) => s + n, 0);
     if (otherCount > 0) top.push(["(other)", otherCount]);
@@ -435,18 +508,12 @@
       type: "bar",
       data: {
         labels: top.map(e => e[0]),
-        datasets: [{
-          label: col,
-          data: top.map(e => e[1]),
+        datasets: [{ label: displayName(col), data: top.map(e => e[1]),
           backgroundColor: colors.map(c => c + "dd"),
-          borderRadius: 6,
-          borderSkipped: false,
-        }],
+          borderRadius: 6, borderSkipped: false }],
       },
       options: {
-        indexAxis: "y",
-        responsive: true,
-        maintainAspectRatio: false,
+        indexAxis: "y", responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { color: "rgba(0,0,0,0.04)" }, beginAtZero: true, ticks: { precision: 0 } },
@@ -459,8 +526,8 @@
 
   function renderRecentSubmissions() {
     const dateCol = state.prefs.dateField || "_submission_time";
-    const labelCol = pickLabelColumn();
-    const subCol = pickSubColumn(labelCol);
+    const nameCol = state.knownColumns.name || state.visibleColumns[0];
+    const subCol = state.knownColumns.university || state.knownColumns.email;
     const sorted = [...state.rows].sort((a, b) => {
       const ta = Date.parse(a[dateCol]) || 0;
       const tb = Date.parse(b[dateCol]) || 0;
@@ -472,7 +539,7 @@
       return;
     }
     els.recentSubmissionsList.innerHTML = top.map(row => {
-      const name = String(row[labelCol] || "—");
+      const name = String(row[nameCol] || "—");
       const sub = subCol ? String(row[subCol] || "") : "";
       const when = dateCol ? formatDate(row[dateCol]) : "";
       const initials = name.split(/\s+/).map(s => s[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
@@ -481,54 +548,39 @@
           <div class="student-avatar">${esc(initials)}</div>
           <div style="flex:1;min-width:0">
             <div style="font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</div>
-            <div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)} ${when ? " · " + esc(when) : ""}</div>
+            <div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)}${when ? " · " + esc(when) : ""}</div>
           </div>
         </div>`;
     }).join("");
   }
 
-  function pickLabelColumn() {
-    const preferred = ["name", "full_name", "student_name", "first_name", "title"];
-    for (const p of preferred) {
-      const match = state.columns.find(c => c.toLowerCase().includes(p));
-      if (match) return match;
-    }
-    return state.columns.find(c => !state.dateColumns.includes(c)) || state.columns[0];
-  }
-  function pickSubColumn(skip) {
-    const preferred = ["university", "school", "campus", "course", "email", "phone"];
-    for (const p of preferred) {
-      const match = state.columns.find(c => c !== skip && c.toLowerCase().includes(p));
-      if (match) return match;
-    }
-    return state.columns.find(c => c !== skip && !state.dateColumns.includes(c)) || null;
-  }
-
   function renderFieldSummary() {
-    if (state.columns.length === 0) {
+    const cols = state.visibleColumns;
+    if (cols.length === 0) {
       els.fieldSummaryList.innerHTML = '<div class="empty-hint">No fields detected.</div>';
       return;
     }
-    const items = state.columns.slice(0, 10).map(c => {
+    const items = cols.map(c => {
       let filled = 0;
       for (const row of state.rows) {
         const v = row[c];
         if (v != null && v !== "") filled++;
       }
       const pct = state.rows.length ? Math.round((filled / state.rows.length) * 100) : 0;
-      const kind = state.dateColumns.includes(c) ? "date" : state.categoricalColumns.includes(c) ? "category" : "field";
+      const kind = state.dateColumns.includes(c) ? "date" :
+                   c === state.knownColumns.category ? "category" :
+                   c === state.knownColumns.university ? "university" : "field";
       return `
         <div class="cat-row" style="padding:8px 4px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px">
-            <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c)}</span>
+            <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(displayName(c))}</span>
             <span class="badge-ci badge-type" style="font-size:9px;padding:1px 7px">${kind}</span>
           </div>
           <div class="ci-progress"><div class="ci-progress-bar" style="background:#5c85f5;width:${pct}%"></div></div>
           <div style="font-size:10px;color:var(--muted);margin-top:2px">${filled}/${state.rows.length} filled · ${pct}%</div>
         </div>`;
     }).join("");
-    const more = state.columns.length > 10 ? `<div style="font-size:11px;color:var(--muted);padding:8px 4px 0;text-align:center">+ ${state.columns.length - 10} more fields</div>` : "";
-    els.fieldSummaryList.innerHTML = items + more;
+    els.fieldSummaryList.innerHTML = items;
   }
 
   // ─── SUBMISSIONS RENDER ────────────────────────────────────────
@@ -536,14 +588,15 @@
     const rows = getFilteredRows();
     els.subsStatTotal.textContent = state.rows.length.toLocaleString();
     els.subsStatShowing.textContent = rows.length.toLocaleString();
-    els.subsStatCols.textContent = state.columns.length;
+    els.subsStatCols.textContent = state.visibleColumns.length;
     els.subsStatRefresh.textContent = state.lastRefresh ? state.lastRefresh.toLocaleString() : "—";
 
-    els.tableHead.innerHTML = state.columns.map(c => {
+    const cols = state.visibleColumns;
+    els.tableHead.innerHTML = cols.map(c => {
       const arrow = state.sortBy === c ? (state.sortDir === 1 ? " ▲" : " ▼") : "";
       const w = state.columnWidths[c];
       const style = w ? ` style="width:${w}px;min-width:${w}px;max-width:${w}px;"` : "";
-      return `<th data-col="${attr(c)}"${style}>${esc(c)}${arrow}<span class="col-resizer" data-col="${attr(c)}"></span></th>`;
+      return `<th data-col="${attr(c)}"${style}>${esc(displayName(c))}${arrow}<span class="col-resizer" data-col="${attr(c)}"></span></th>`;
     }).join("");
 
     if (rows.length === 0) {
@@ -553,8 +606,13 @@
     }
     els.emptyState.hidden = true;
     els.tableBody.innerHTML = rows.map(row => {
-      return "<tr>" + state.columns.map(c => {
-        const v = row[c];
+      return "<tr>" + cols.map(c => {
+        let v = row[c];
+        if (c === state.knownColumns.category && v) {
+          const keys = categorizeValue(v);
+          if (keys.length) v = keys.map(k => CATEGORY_TARGETS.find(cat => cat.key === k)?.label || k).join(", ");
+        }
+        if (v != null && c === "_submission_time") v = formatDate(v);
         const txt = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
         return `<td title="${attr(txt)}">${esc(txt)}</td>`;
       }).join("") + "</tr>";
@@ -580,7 +638,7 @@
           const v = row[col];
           return v != null && String(v).toLowerCase().includes(q);
         }
-        return state.columns.some(c => {
+        return state.visibleColumns.some(c => {
           const v = row[c];
           return v != null && String(v).toLowerCase().includes(q);
         });
@@ -605,7 +663,7 @@
   // ─── REPORTS RENDER ────────────────────────────────────────────
   function renderReports() {
     els.reportTotal.textContent = state.rows.length.toLocaleString();
-    els.reportFields.textContent = state.columns.length;
+    els.reportFields.textContent = state.visibleColumns.length;
 
     const dateCol = state.prefs.dateField || "_submission_time";
     const fromTs = els.reportDateFrom.value ? Date.parse(els.reportDateFrom.value) : null;
@@ -639,29 +697,36 @@
   }
 
   // ─── EXPORTS ───────────────────────────────────────────────────
+  function cellForExport(row, c) {
+    let v = row[c];
+    if (c === state.knownColumns.category && v) {
+      const keys = categorizeValue(v);
+      if (keys.length) v = keys.map(k => CATEGORY_TARGETS.find(cat => cat.key === k)?.label || k).join(", ");
+    }
+    if (v != null && c === "_submission_time") v = formatDate(v);
+    if (v == null) return "";
+    return typeof v === "object" ? JSON.stringify(v) : String(v);
+  }
   function exportCsv(rows) {
-    const header = state.columns.join(",");
-    const body = rows.map(row => state.columns.map(c => csvCell(row[c])).join(",")).join("\n");
+    const cols = state.visibleColumns;
+    const header = cols.map(displayName).join(",");
+    const body = rows.map(row => cols.map(c => csvCell(cellForExport(row, c))).join(",")).join("\n");
     const blob = new Blob([header + "\n" + body], { type: "text/csv;charset=utf-8;" });
     downloadBlob(blob, `campus-impact-${timestamp()}.csv`);
   }
   function exportPdf(rows, subtitle) {
+    const cols = state.visibleColumns;
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-    doc.setFontSize(16);
-    doc.setTextColor(26, 31, 54);
+    doc.setFontSize(16); doc.setTextColor(26, 31, 54);
     doc.text("Campus Impact — TAG SCT Changanyikeni", 40, 44);
-    doc.setFontSize(10);
-    doc.setTextColor(107, 114, 128);
+    doc.setFontSize(10); doc.setTextColor(107, 114, 128);
     doc.text(`Exported ${new Date().toLocaleString()} · ${rows.length} rows${subtitle ? " · " + subtitle : ""}`, 40, 62);
     doc.autoTable({
       startY: 78,
-      head: [state.columns],
-      body: rows.map(row => state.columns.map(c => {
-        const v = row[c];
-        return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-      })),
-      styles: { fontSize: 7, cellPadding: 3, overflow: "linebreak" },
+      head: [cols.map(displayName)],
+      body: rows.map(row => cols.map(c => cellForExport(row, c))),
+      styles: { fontSize: 8, cellPadding: 4, overflow: "linebreak" },
       headStyles: { fillColor: [176, 125, 14], textColor: 255 },
       alternateRowStyles: { fillColor: [245, 247, 252] },
       margin: { left: 20, right: 20 },
@@ -671,7 +736,7 @@
 
   function csvCell(v) {
     if (v == null) return "";
-    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    const s = String(v);
     if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   }
@@ -732,12 +797,7 @@
     if (!handle) return;
     e.preventDefault();
     const th = handle.closest("th");
-    resizing = {
-      col: handle.dataset.col,
-      startX: e.clientX,
-      startWidth: th.getBoundingClientRect().width,
-      th,
-    };
+    resizing = { col: handle.dataset.col, startX: e.clientX, startWidth: th.getBoundingClientRect().width, th };
     document.body.style.cursor = "col-resize";
   });
   document.addEventListener("mousemove", (e) => {
@@ -767,7 +827,7 @@
   els.logoutBtn.addEventListener("click", () => {
     state.password = "";
     sessionStorage.removeItem(STORAGE_KEY);
-    state.rows = []; state.columns = [];
+    state.rows = []; state.columns = []; state.visibleColumns = [];
     showLogin();
   });
 
@@ -779,13 +839,9 @@
 
   window.addEventListener("hashchange", renderRoute);
 
-  // Dashboard pickers
-  els.uniqueFieldPicker.addEventListener("change", () => { state.prefs.uniqueField = els.uniqueFieldPicker.value; savePrefs(); renderDashboard(); });
-  els.ringFieldPicker.addEventListener("change", () => { state.prefs.ringField = els.ringFieldPicker.value; savePrefs(); renderRingChart(); });
   els.barFieldPicker.addEventListener("change", () => { state.prefs.barField = els.barFieldPicker.value; savePrefs(); renderBarChart(); });
   els.timeBucketPicker.addEventListener("change", () => { state.prefs.timeBucket = els.timeBucketPicker.value; savePrefs(); renderGrowthChart(); });
 
-  // Submissions filters
   els.searchInput.addEventListener("input", renderSubmissions);
   els.columnFilter.addEventListener("change", renderSubmissions);
   els.dateField.addEventListener("change", () => { state.prefs.dateField = els.dateField.value; savePrefs(); renderSubmissions(); });
@@ -815,7 +871,6 @@
   els.dashDownloadPdf.addEventListener("click", () => exportPdf(state.rows, ""));
   els.navDownloadPdf.addEventListener("click", (e) => { e.preventDefault(); exportPdf(state.rows, ""); });
 
-  // Reports
   els.reportDateFrom.addEventListener("change", renderReports);
   els.reportDateTo.addEventListener("change", renderReports);
   els.reportPdfBtn.addEventListener("click", () => {
