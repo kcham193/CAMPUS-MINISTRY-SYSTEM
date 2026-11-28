@@ -3,96 +3,370 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Campus Impact Dashboard</title>
+  <title>Campus Impact — TAG SCT Changanyikeni</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <h1>Campus Impact Dashboard</h1>
-    <div class="actions">
-      <button id="refreshBtn" type="button">Refresh</button>
-      <button id="exportCsvBtn" type="button">Export CSV</button>
-      <button id="exportPdfBtn" type="button">Export PDF</button>
-      <button id="logoutBtn" type="button" hidden>Log out</button>
+
+<div id="loginScreen" class="login-screen" hidden>
+  <div class="login-card fade-up">
+    <div class="login-logo">
+      <div class="logo-icon"><i class="bi bi-mortarboard-fill"></i></div>
+      <div class="logo-text">
+        <div class="main">CAMPUS IMPACT</div>
+        <div class="sub">TAG SCT CHANGANYIKENI</div>
+      </div>
     </div>
-  </header>
+    <h2>Dashboard access</h2>
+    <form id="loginForm">
+      <label for="passwordInput">Password</label>
+      <input id="passwordInput" type="password" class="ci-input" autocomplete="current-password" required />
+      <button type="submit" class="btn-ci btn-ci-primary" style="width:100%;justify-content:center;margin-top:12px">
+        <i class="bi bi-unlock-fill"></i> Unlock Dashboard
+      </button>
+    </form>
+    <p id="loginError" class="ci-alert ci-alert-error" hidden style="margin-top:14px"></p>
+  </div>
+</div>
 
-  <main>
-    <section id="loginSection" class="card" hidden>
-      <h2>Enter dashboard password</h2>
-      <form id="loginForm">
-        <input id="passwordInput" type="password" placeholder="Password" autocomplete="current-password" required />
-        <button type="submit">Unlock</button>
-      </form>
-      <p id="loginError" class="error" hidden></p>
-    </section>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-    <section id="dashboardSection" hidden>
-      <div class="summary">
-        <div class="stat"><span class="stat-label">Total submissions</span><span id="statTotal" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Showing</span><span id="statShowing" class="stat-value">0</span></div>
-        <div class="stat"><span class="stat-label">Last refresh</span><span id="statRefresh" class="stat-value">—</span></div>
-      </div>
-
-      <div class="toolbar">
-        <input id="searchInput" type="search" placeholder="Search across all fields..." />
-        <select id="columnFilter" title="Restrict search to one column"></select>
-      </div>
-
-      <div class="toolbar">
-        <label class="inline">Date field
-          <select id="dateField" title="Which column holds the date"></select>
-        </label>
-        <label class="inline">From <input id="dateFrom" type="date" /></label>
-        <label class="inline">To <input id="dateTo" type="date" /></label>
-        <button id="clearDatesBtn" type="button" class="ghost">Clear dates</button>
-      </div>
-
-      <div class="charts">
-        <div class="chart-card">
-          <div class="chart-header">
-            <h3>Counts by</h3>
-            <select id="chartGroupBy" title="Group counts by this column"></select>
-          </div>
-          <canvas id="countChart"></canvas>
-        </div>
-        <div class="chart-card">
-          <div class="chart-header">
-            <h3>Submissions over time</h3>
-            <select id="timeBucket" title="Time bucket">
-              <option value="day">By day</option>
-              <option value="week">By week</option>
-              <option value="month" selected>By month</option>
-            </select>
-          </div>
-          <canvas id="timeChart"></canvas>
+<div id="appShell" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-badge">
+        <div class="logo-icon"><i class="bi bi-mortarboard-fill"></i></div>
+        <div class="logo-text">
+          <div class="main">CAMPUS IMPACT</div>
+          <div class="sub">TAG SCT CHANGANYIKENI</div>
         </div>
       </div>
+      <div class="campaign-pill">
+        <span>3,000</span>University Students · 2 Years
+      </div>
+    </div>
 
-      <div class="table-wrap">
-        <table id="dataTable">
-          <thead><tr id="tableHead"></tr></thead>
-          <tbody id="tableBody"></tbody>
-        </table>
+    <div class="nav-section">
+      <div class="nav-label">Overview</div>
+      <a href="#/dashboard" class="nav-item" data-route="dashboard">
+        <i class="bi bi-grid-1x2-fill"></i> Dashboard
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Ministry</div>
+      <a href="#/submissions" class="nav-item" data-route="submissions">
+        <i class="bi bi-people-fill"></i> Submissions
+      </a>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Analytics</div>
+      <a href="#/reports" class="nav-item" data-route="reports">
+        <i class="bi bi-file-earmark-bar-graph-fill"></i> Reports
+      </a>
+      <a href="#" class="nav-item" id="navDownloadPdf">
+        <i class="bi bi-download"></i> Download PDF
+      </a>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <div class="user-avatar"><i class="bi bi-shield-lock-fill"></i></div>
+        <div>
+          <div style="font-size:12px;font-weight:600;color:#1a1f36">KoboToolbox</div>
+          <div style="font-size:10px;color:var(--muted)">Live data · Serverless</div>
+        </div>
+      </div>
+      <button type="button" id="logoutBtn" class="logout-btn" style="background:none;border:none;width:100%;text-align:left;cursor:pointer">
+        <i class="bi bi-box-arrow-left"></i> Sign Out
+      </button>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:14px">
+        <button class="topbar-btn menu-toggle" id="menuToggle">
+          <i class="bi bi-list" style="font-size:18px"></i>
+        </button>
+        <div class="topbar-title" id="topbarTitle">Dashboard</div>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="topbar-btn" id="refreshBtn" title="Refresh from Kobo">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+        <span class="badge-ci badge-type" id="liveBadge" style="padding:5px 12px">
+          <i class="bi bi-circle-fill" style="font-size:7px"></i> Live
+        </span>
+      </div>
+    </header>
+
+    <main class="content" id="mainContent">
+      <div id="loadingState" class="ci-alert" style="background:rgba(92,133,245,0.08);border:1px solid rgba(92,133,245,0.25);color:#1e3a8a" hidden>
+        <i class="bi bi-arrow-repeat spin"></i> Loading submissions from KoboToolbox...
+      </div>
+      <div id="errorState" class="ci-alert ci-alert-error" hidden>
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span id="errorText"></span>
+        <button type="button" class="btn-ci btn-ci-outline" id="retryBtn" style="margin-left:auto;padding:5px 12px;font-size:12px">Retry</button>
       </div>
 
-      <p id="emptyState" class="empty" hidden>No submissions match your filter.</p>
-    </section>
+      <!-- ─── DASHBOARD PAGE ──────────────────────────────────────── -->
+      <section id="pageDashboard" class="page" hidden>
+        <div class="page-header fade-up">
+          <div class="page-header-left">
+            <h1>Ministry Dashboard</h1>
+            <p>Tracking progress toward 3,000 university students — Career · Faith · Teaching · Purpose</p>
+          </div>
+          <div style="display:flex;gap:10px">
+            <a href="#/reports" class="btn-ci btn-ci-outline"><i class="bi bi-bar-chart-fill"></i> Reports</a>
+            <button type="button" class="btn-ci btn-ci-primary" id="dashDownloadPdf"><i class="bi bi-download"></i> Download PDF</button>
+          </div>
+        </div>
 
-    <section id="loadingSection" class="card" hidden>
-      <p>Loading submissions from KoboToolbox...</p>
-    </section>
+        <div class="grid-4" style="margin-bottom:24px">
+          <div class="stat-tile fade-up fade-up-1">
+            <div class="tile-icon" style="background:rgba(200,146,26,.15)"><i class="bi bi-people-fill" style="color:var(--gold)"></i></div>
+            <div class="tile-value" id="statTotal">0</div>
+            <div class="tile-label">Students Registered</div>
+            <div class="tile-sub">Goal: 3,000 total</div>
+            <div style="margin-top:12px">
+              <div class="ci-progress"><div class="ci-progress-bar" id="statProgressBar" style="background:var(--gold);width:0"></div></div>
+              <div style="font-size:10px;color:var(--muted);margin-top:4px" id="statProgressLabel">0% achieved</div>
+            </div>
+          </div>
 
-    <section id="errorSection" class="card" hidden>
-      <h2>Something went wrong</h2>
-      <p id="errorMessage" class="error"></p>
-      <button id="retryBtn" type="button">Retry</button>
-    </section>
-  </main>
+          <div class="stat-tile fade-up fade-up-2">
+            <div class="tile-icon" style="background:rgba(39,174,96,.15)"><i class="bi bi-calendar-check-fill" style="color:#2ecc71"></i></div>
+            <div class="tile-value" id="statRecent">0</div>
+            <div class="tile-label">Recent Submissions</div>
+            <div class="tile-sub">in the last 30 days</div>
+          </div>
 
-  <script src="/app.js"></script>
+          <div class="stat-tile fade-up fade-up-3">
+            <div class="tile-icon" style="background:rgba(92,133,245,.15)"><i class="bi bi-building-fill" style="color:#5c85f5"></i></div>
+            <div class="tile-value" id="statUnique">0</div>
+            <div class="tile-label" id="statUniqueLabel">Unique Universities</div>
+            <div class="tile-sub">
+              <select id="uniqueFieldPicker" class="mini-select" title="Count distinct values of"></select>
+            </div>
+          </div>
+
+          <div class="stat-tile fade-up fade-up-4">
+            <div class="tile-icon" style="background:rgba(171,124,245,.15)"><i class="bi bi-graph-up-arrow" style="color:#ab7cf5"></i></div>
+            <div class="tile-value" id="statRemaining">0</div>
+            <div class="tile-label">Students Remaining</div>
+            <div class="tile-sub">to reach 3,000 goal</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:24px">
+          <div class="card-ci fade-up fade-up-2">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-bullseye" style="color:var(--gold)"></i> Breakdown by Category</div>
+              <select id="ringFieldPicker" class="mini-select" title="Group by"></select>
+            </div>
+            <div class="card-ci-body">
+              <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+                <div class="goal-ring-wrap" style="flex-shrink:0">
+                  <canvas id="ringChart" width="160" height="160"></canvas>
+                  <div class="goal-ring-center">
+                    <div class="big-num" id="ringCenterNum">0%</div>
+                    <div class="big-label">Overall</div>
+                  </div>
+                </div>
+                <div style="flex:1;min-width:200px" id="categoryList">
+                  <div class="empty-hint">Pick a column above to see the breakdown.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-ci fade-up fade-up-3">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-graph-up" style="color:#5c85f5"></i> Student Growth Trend</div>
+              <select id="timeBucketPicker" class="mini-select">
+                <option value="day">By day</option>
+                <option value="week">By week</option>
+                <option value="month" selected>By month</option>
+              </select>
+            </div>
+            <div class="card-ci-body">
+              <canvas id="growthChart" height="200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:24px">
+          <div class="card-ci fade-up fade-up-1">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-bar-chart-fill" style="color:var(--gold)"></i> Counts by Column</div>
+              <select id="barFieldPicker" class="mini-select" title="Group by"></select>
+            </div>
+            <div class="card-ci-body">
+              <canvas id="barChart" height="220"></canvas>
+            </div>
+          </div>
+
+          <div class="card-ci fade-up fade-up-2">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-calendar3" style="color:#2ecc71"></i> Recent Submissions</div>
+              <a href="#/submissions" class="btn-ci btn-ci-outline" style="padding:5px 12px;font-size:11.5px">View All</a>
+            </div>
+            <div class="card-ci-body" style="padding-top:10px" id="recentSubmissionsList">
+              <div class="empty-hint">No submissions yet.</div>
+            </div>
+          </div>
+
+          <div class="card-ci fade-up fade-up-3">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-list-ul" style="color:var(--gold)"></i> Field Summary</div>
+            </div>
+            <div class="card-ci-body" style="padding:12px" id="fieldSummaryList">
+              <div class="empty-hint">No fields detected.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── SUBMISSIONS PAGE ────────────────────────────────────── -->
+      <section id="pageSubmissions" class="page" hidden>
+        <div class="page-header fade-up">
+          <div class="page-header-left">
+            <h1>Submissions</h1>
+            <p>All Kobo submissions · search, filter, sort, export</p>
+          </div>
+          <div style="display:flex;gap:10px">
+            <button type="button" class="btn-ci btn-ci-outline" id="exportCsvBtn"><i class="bi bi-filetype-csv"></i> Export CSV</button>
+            <button type="button" class="btn-ci btn-ci-primary" id="exportPdfBtn"><i class="bi bi-filetype-pdf"></i> Export PDF</button>
+          </div>
+        </div>
+
+        <div class="card-ci fade-up fade-up-1" style="margin-bottom:20px">
+          <div class="card-ci-body" style="padding:16px 22px">
+            <div class="filters-grid">
+              <div>
+                <label>Search</label>
+                <div class="search-wrap">
+                  <i class="bi bi-search"></i>
+                  <input id="searchInput" type="search" class="ci-input" placeholder="Search across all fields..." />
+                </div>
+              </div>
+              <div>
+                <label>Column</label>
+                <select id="columnFilter" class="ci-input"></select>
+              </div>
+              <div>
+                <label>Date field</label>
+                <select id="dateField" class="ci-input"></select>
+              </div>
+              <div>
+                <label>From</label>
+                <input id="dateFrom" type="date" class="ci-input" />
+              </div>
+              <div>
+                <label>To</label>
+                <input id="dateTo" type="date" class="ci-input" />
+              </div>
+              <div style="display:flex;align-items:flex-end">
+                <button type="button" class="btn-ci btn-ci-outline" id="clearDatesBtn" style="width:100%;justify-content:center">
+                  <i class="bi bi-x-circle"></i> Clear
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-4" style="margin-bottom:20px">
+          <div class="mini-stat"><span class="mini-label">Total</span><span class="mini-value" id="subsStatTotal">0</span></div>
+          <div class="mini-stat"><span class="mini-label">Showing</span><span class="mini-value" id="subsStatShowing">0</span></div>
+          <div class="mini-stat"><span class="mini-label">Columns</span><span class="mini-value" id="subsStatCols">0</span></div>
+          <div class="mini-stat"><span class="mini-label">Last refresh</span><span class="mini-value" id="subsStatRefresh" style="font-size:14px">—</span></div>
+        </div>
+
+        <div class="card-ci fade-up fade-up-2">
+          <div class="table-wrap">
+            <table class="ci-table" id="dataTable">
+              <thead><tr id="tableHead"></tr></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div id="emptyState" class="empty-hint" style="padding:30px" hidden>No submissions match your filter.</div>
+        </div>
+      </section>
+
+      <!-- ─── REPORTS PAGE ────────────────────────────────────────── -->
+      <section id="pageReports" class="page" hidden>
+        <div class="page-header fade-up">
+          <div class="page-header-left">
+            <h1>Reports</h1>
+            <p>Generate exports and summaries from Kobo submissions</p>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:24px">
+          <div class="card-ci fade-up fade-up-1">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-filetype-pdf" style="color:var(--gold)"></i> PDF Report</div>
+            </div>
+            <div class="card-ci-body">
+              <p style="color:var(--muted);font-size:13px;margin-bottom:16px">
+                Landscape PDF of every submission currently matching your date filter, with headers and timestamps.
+              </p>
+              <div class="filters-grid" style="margin-bottom:16px;grid-template-columns:1fr 1fr">
+                <div>
+                  <label>From</label>
+                  <input id="reportDateFrom" type="date" class="ci-input" />
+                </div>
+                <div>
+                  <label>To</label>
+                  <input id="reportDateTo" type="date" class="ci-input" />
+                </div>
+              </div>
+              <button type="button" class="btn-ci btn-ci-primary" id="reportPdfBtn" style="width:100%;justify-content:center">
+                <i class="bi bi-download"></i> Download PDF Report
+              </button>
+            </div>
+          </div>
+
+          <div class="card-ci fade-up fade-up-2">
+            <div class="card-ci-header">
+              <div class="card-ci-title"><i class="bi bi-filetype-csv" style="color:#2ecc71"></i> CSV Export</div>
+            </div>
+            <div class="card-ci-body">
+              <p style="color:var(--muted);font-size:13px;margin-bottom:16px">
+                Raw CSV of all submissions matching your date filter — open directly in Excel or Google Sheets.
+              </p>
+              <button type="button" class="btn-ci btn-ci-success" id="reportCsvBtn" style="width:100%;justify-content:center">
+                <i class="bi bi-download"></i> Download CSV
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-ci fade-up fade-up-3">
+          <div class="card-ci-header">
+            <div class="card-ci-title"><i class="bi bi-list-columns-reverse" style="color:var(--gold)"></i> Summary</div>
+          </div>
+          <div class="card-ci-body">
+            <div class="grid-4" style="gap:12px">
+              <div class="mini-stat"><span class="mini-label">Total submissions</span><span class="mini-value" id="reportTotal">0</span></div>
+              <div class="mini-stat"><span class="mini-label">In date range</span><span class="mini-value" id="reportInRange">0</span></div>
+              <div class="mini-stat"><span class="mini-label">Unique fields</span><span class="mini-value" id="reportFields">0</span></div>
+              <div class="mini-stat"><span class="mini-label">Earliest</span><span class="mini-value" id="reportEarliest" style="font-size:14px">—</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/app.js"></script>
 </body>
 </html>

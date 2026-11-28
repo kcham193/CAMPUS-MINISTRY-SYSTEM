@@ -4,51 +4,97 @@
   const PREFS_KEY = "campus_impact_prefs";
   const HIDDEN_PREFIXES = ["_", "formhub/", "meta/"];
   const ALWAYS_SHOW = new Set(["_submission_time", "_submitted_by"]);
-  const MAX_CHART_SLICES = 15;
+  const GOAL = 3000;
+  const CHART_PALETTE = [
+    "#c8921a", "#5c85f5", "#2ecc71", "#ab7cf5", "#e67e22",
+    "#e74c3c", "#1abc9c", "#9b59b6", "#f39c12", "#34495e",
+    "#16a085", "#d35400", "#c0392b", "#8e44ad", "#2980b9",
+  ];
+  const MAX_SLICES = 12;
 
+  // ─── DOM REFS ──────────────────────────────────────────────────
+  const $ = (id) => document.getElementById(id);
   const els = {
-    login: document.getElementById("loginSection"),
-    loginForm: document.getElementById("loginForm"),
-    passwordInput: document.getElementById("passwordInput"),
-    loginError: document.getElementById("loginError"),
-    dashboard: document.getElementById("dashboardSection"),
-    loading: document.getElementById("loadingSection"),
-    errorSection: document.getElementById("errorSection"),
-    errorMessage: document.getElementById("errorMessage"),
-    retryBtn: document.getElementById("retryBtn"),
-    refreshBtn: document.getElementById("refreshBtn"),
-    exportCsvBtn: document.getElementById("exportCsvBtn"),
-    exportPdfBtn: document.getElementById("exportPdfBtn"),
-    logoutBtn: document.getElementById("logoutBtn"),
-    search: document.getElementById("searchInput"),
-    columnFilter: document.getElementById("columnFilter"),
-    dateField: document.getElementById("dateField"),
-    dateFrom: document.getElementById("dateFrom"),
-    dateTo: document.getElementById("dateTo"),
-    clearDatesBtn: document.getElementById("clearDatesBtn"),
-    chartGroupBy: document.getElementById("chartGroupBy"),
-    timeBucket: document.getElementById("timeBucket"),
-    countCanvas: document.getElementById("countChart"),
-    timeCanvas: document.getElementById("timeChart"),
-    tableHead: document.getElementById("tableHead"),
-    tableBody: document.getElementById("tableBody"),
-    statTotal: document.getElementById("statTotal"),
-    statShowing: document.getElementById("statShowing"),
-    statRefresh: document.getElementById("statRefresh"),
-    emptyState: document.getElementById("emptyState"),
+    loginScreen: $("loginScreen"),
+    loginForm: $("loginForm"),
+    passwordInput: $("passwordInput"),
+    loginError: $("loginError"),
+    appShell: $("appShell"),
+    sidebar: $("sidebar"),
+    sidebarOverlay: $("sidebarOverlay"),
+    menuToggle: $("menuToggle"),
+    topbarTitle: $("topbarTitle"),
+    refreshBtn: $("refreshBtn"),
+    logoutBtn: $("logoutBtn"),
+    loadingState: $("loadingState"),
+    errorState: $("errorState"),
+    errorText: $("errorText"),
+    retryBtn: $("retryBtn"),
+    // pages
+    pageDashboard: $("pageDashboard"),
+    pageSubmissions: $("pageSubmissions"),
+    pageReports: $("pageReports"),
+    // dashboard
+    statTotal: $("statTotal"),
+    statProgressBar: $("statProgressBar"),
+    statProgressLabel: $("statProgressLabel"),
+    statRecent: $("statRecent"),
+    statUnique: $("statUnique"),
+    statUniqueLabel: $("statUniqueLabel"),
+    uniqueFieldPicker: $("uniqueFieldPicker"),
+    statRemaining: $("statRemaining"),
+    ringFieldPicker: $("ringFieldPicker"),
+    ringChart: $("ringChart"),
+    ringCenterNum: $("ringCenterNum"),
+    categoryList: $("categoryList"),
+    timeBucketPicker: $("timeBucketPicker"),
+    growthChart: $("growthChart"),
+    barFieldPicker: $("barFieldPicker"),
+    barChart: $("barChart"),
+    recentSubmissionsList: $("recentSubmissionsList"),
+    fieldSummaryList: $("fieldSummaryList"),
+    dashDownloadPdf: $("dashDownloadPdf"),
+    navDownloadPdf: $("navDownloadPdf"),
+    // submissions
+    searchInput: $("searchInput"),
+    columnFilter: $("columnFilter"),
+    dateField: $("dateField"),
+    dateFrom: $("dateFrom"),
+    dateTo: $("dateTo"),
+    clearDatesBtn: $("clearDatesBtn"),
+    tableHead: $("tableHead"),
+    tableBody: $("tableBody"),
+    emptyState: $("emptyState"),
+    subsStatTotal: $("subsStatTotal"),
+    subsStatShowing: $("subsStatShowing"),
+    subsStatCols: $("subsStatCols"),
+    subsStatRefresh: $("subsStatRefresh"),
+    exportCsvBtn: $("exportCsvBtn"),
+    exportPdfBtn: $("exportPdfBtn"),
+    // reports
+    reportDateFrom: $("reportDateFrom"),
+    reportDateTo: $("reportDateTo"),
+    reportPdfBtn: $("reportPdfBtn"),
+    reportCsvBtn: $("reportCsvBtn"),
+    reportTotal: $("reportTotal"),
+    reportInRange: $("reportInRange"),
+    reportFields: $("reportFields"),
+    reportEarliest: $("reportEarliest"),
   };
 
+  // ─── STATE ─────────────────────────────────────────────────────
   const state = {
     password: sessionStorage.getItem(STORAGE_KEY) || "",
     rows: [],
     columns: [],
+    categoricalColumns: [],
     dateColumns: [],
     sortBy: null,
     sortDir: 1,
     columnWidths: loadJson(WIDTHS_KEY, {}),
     prefs: loadJson(PREFS_KEY, {}),
-    countChart: null,
-    timeChart: null,
+    lastRefresh: null,
+    charts: { ring: null, growth: null, bar: null },
   };
 
   function loadJson(key, fallback) {
@@ -58,16 +104,12 @@
   function saveJson(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
   }
+  function savePrefs() { saveJson(PREFS_KEY, state.prefs); }
 
-  function show(el) { el.hidden = false; }
-  function hide(el) { el.hidden = true; }
-  function hideAllSections() {
-    hide(els.login); hide(els.dashboard); hide(els.loading); hide(els.errorSection);
-  }
-
+  // ─── FETCH ─────────────────────────────────────────────────────
   async function fetchSubmissions() {
-    hideAllSections();
-    show(els.loading);
+    els.errorState.hidden = true;
+    els.loadingState.hidden = false;
     try {
       const headers = { Accept: "application/json" };
       if (state.password) headers["X-Dashboard-Password"] = state.password;
@@ -75,10 +117,7 @@
       if (res.status === 401) {
         state.password = "";
         sessionStorage.removeItem(STORAGE_KEY);
-        hideAllSections();
-        show(els.login);
-        els.loginError.textContent = "Incorrect password.";
-        show(els.loginError);
+        showLogin("Incorrect password.");
         return;
       }
       if (!res.ok) {
@@ -87,21 +126,37 @@
       }
       const data = await res.json();
       state.rows = Array.isArray(data.results) ? data.results : [];
+      state.lastRefresh = new Date();
       buildColumns();
-      restorePrefs();
-      renderAll();
-      els.statTotal.textContent = state.rows.length.toLocaleString();
-      els.statRefresh.textContent = new Date().toLocaleString();
-      hideAllSections();
-      show(els.dashboard);
-      show(els.logoutBtn);
+      ensureDefaults();
+      populatePickers();
+      els.loadingState.hidden = true;
+      showAppShell();
+      renderRoute();
     } catch (err) {
-      hideAllSections();
-      els.errorMessage.textContent = err.message || String(err);
-      show(els.errorSection);
+      els.loadingState.hidden = true;
+      showAppShell();
+      els.errorText.textContent = err.message || String(err);
+      els.errorState.hidden = false;
     }
   }
 
+  function showLogin(message) {
+    els.appShell.hidden = true;
+    els.loginScreen.hidden = false;
+    if (message) {
+      els.loginError.textContent = message;
+      els.loginError.hidden = false;
+    } else {
+      els.loginError.hidden = true;
+    }
+  }
+  function showAppShell() {
+    els.loginScreen.hidden = true;
+    els.appShell.hidden = false;
+  }
+
+  // ─── COLUMN ANALYSIS ───────────────────────────────────────────
   function buildColumns() {
     const seen = new Set();
     for (const row of state.rows) {
@@ -113,16 +168,7 @@
     }
     state.columns = Array.from(seen);
     state.dateColumns = detectDateColumns();
-
-    els.columnFilter.innerHTML = '<option value="">All columns</option>' +
-      state.columns.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("");
-
-    els.dateField.innerHTML = '<option value="">(no date filter)</option>' +
-      state.dateColumns.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("");
-    if (state.dateColumns.includes("_submission_time")) els.dateField.value = "_submission_time";
-
-    els.chartGroupBy.innerHTML = '<option value="">(pick a column)</option>' +
-      state.columns.map(c => `<option value="${escapeAttr(c)}">${escapeHtml(c)}</option>`).join("");
+    state.categoricalColumns = detectCategoricalColumns();
   }
 
   function detectDateColumns() {
@@ -130,7 +176,6 @@
     for (const c of state.columns) {
       if (/time|date|_at$|start|end/i.test(c)) candidates.add(c);
     }
-    // Sample a few rows to confirm parseability.
     const confirmed = [];
     for (const c of candidates) {
       let ok = 0, checked = 0;
@@ -146,37 +191,385 @@
     return confirmed;
   }
 
-  function restorePrefs() {
-    const p = state.prefs;
-    if (p.dateField && state.dateColumns.includes(p.dateField)) els.dateField.value = p.dateField;
-    if (p.dateFrom) els.dateFrom.value = p.dateFrom;
-    if (p.dateTo) els.dateTo.value = p.dateTo;
-    if (p.chartGroupBy && state.columns.includes(p.chartGroupBy)) els.chartGroupBy.value = p.chartGroupBy;
-    if (p.timeBucket) els.timeBucket.value = p.timeBucket;
+  function detectCategoricalColumns() {
+    const result = [];
+    for (const c of state.columns) {
+      if (state.dateColumns.includes(c)) continue;
+      const uniq = new Set();
+      let total = 0;
+      for (const row of state.rows) {
+        const v = row[c];
+        if (v == null || v === "") continue;
+        total++;
+        uniq.add(typeof v === "object" ? JSON.stringify(v) : String(v));
+        if (uniq.size > 100) break;
+      }
+      // Heuristic: finite distinct set of values, not every-value-unique
+      if (total > 0 && uniq.size <= Math.max(50, total * 0.9)) result.push(c);
+    }
+    return result;
   }
 
-  function savePrefs() {
-    state.prefs = {
-      dateField: els.dateField.value,
-      dateFrom: els.dateFrom.value,
-      dateTo: els.dateTo.value,
-      chartGroupBy: els.chartGroupBy.value,
-      timeBucket: els.timeBucket.value,
+  function ensureDefaults() {
+    const p = state.prefs;
+    if (!p.dateField || !state.dateColumns.includes(p.dateField)) {
+      p.dateField = state.dateColumns.includes("_submission_time")
+        ? "_submission_time"
+        : (state.dateColumns[0] || "");
+    }
+    const firstCat = state.categoricalColumns[0] || state.columns[0] || "";
+    const secondCat = state.categoricalColumns[1] || firstCat;
+    if (!p.ringField || !state.columns.includes(p.ringField)) p.ringField = firstCat;
+    if (!p.barField || !state.columns.includes(p.barField)) p.barField = secondCat;
+    if (!p.uniqueField || !state.columns.includes(p.uniqueField)) p.uniqueField = firstCat;
+    if (!p.timeBucket) p.timeBucket = "month";
+    savePrefs();
+  }
+
+  function populatePickers() {
+    const columnOpts = (sel, cols, value) => {
+      sel.innerHTML = cols.map(c => `<option value="${attr(c)}">${esc(c)}</option>`).join("");
+      if (value && cols.includes(value)) sel.value = value;
     };
-    saveJson(PREFS_KEY, state.prefs);
+    const emptyFirstOpts = (sel, label, cols, value) => {
+      sel.innerHTML = `<option value="">${label}</option>` +
+        cols.map(c => `<option value="${attr(c)}">${esc(c)}</option>`).join("");
+      if (value && cols.includes(value)) sel.value = value;
+    };
+
+    emptyFirstOpts(els.columnFilter, "All columns", state.columns, "");
+    emptyFirstOpts(els.dateField, "(no date filter)", state.dateColumns, state.prefs.dateField);
+    columnOpts(els.uniqueFieldPicker, state.columns, state.prefs.uniqueField);
+    columnOpts(els.ringFieldPicker, state.columns, state.prefs.ringField);
+    columnOpts(els.barFieldPicker, state.columns, state.prefs.barField);
+    els.timeBucketPicker.value = state.prefs.timeBucket || "month";
+
+    // Report dates mirror submissions' range if set
+    if (state.prefs.dateFrom) { els.dateFrom.value = state.prefs.dateFrom; els.reportDateFrom.value = state.prefs.dateFrom; }
+    if (state.prefs.dateTo) { els.dateTo.value = state.prefs.dateTo; els.reportDateTo.value = state.prefs.dateTo; }
+  }
+
+  // ─── ROUTER ────────────────────────────────────────────────────
+  function currentRoute() {
+    const hash = location.hash || "#/dashboard";
+    const m = hash.match(/^#\/(dashboard|submissions|reports)/);
+    return m ? m[1] : "dashboard";
+  }
+  function renderRoute() {
+    const route = currentRoute();
+    els.pageDashboard.hidden = route !== "dashboard";
+    els.pageSubmissions.hidden = route !== "submissions";
+    els.pageReports.hidden = route !== "reports";
+    els.topbarTitle.textContent = { dashboard: "Dashboard", submissions: "Submissions", reports: "Reports" }[route];
+    document.querySelectorAll(".nav-item[data-route]").forEach(a => {
+      a.classList.toggle("active", a.dataset.route === route);
+    });
+    closeSidebar();
+    if (route === "dashboard") renderDashboard();
+    else if (route === "submissions") renderSubmissions();
+    else if (route === "reports") renderReports();
+  }
+  function closeSidebar() {
+    els.sidebar.classList.remove("open");
+    els.sidebarOverlay.classList.remove("active");
+  }
+
+  // ─── DASHBOARD RENDER ──────────────────────────────────────────
+  function renderDashboard() {
+    const total = state.rows.length;
+    const progress = Math.min(Math.round((total / GOAL) * 1000) / 10, 100);
+
+    animateNumber(els.statTotal, total);
+    animateNumber(els.statRemaining, Math.max(GOAL - total, 0));
+    requestAnimationFrame(() => {
+      els.statProgressBar.style.width = progress + "%";
+      els.statProgressLabel.textContent = `${progress}% achieved`;
+    });
+
+    // Recent (last 30 days) — based on selected date field if available
+    const dateCol = state.prefs.dateField || (state.dateColumns.includes("_submission_time") ? "_submission_time" : state.dateColumns[0]);
+    let recent = 0;
+    if (dateCol) {
+      const cutoff = Date.now() - 30 * 86400000;
+      for (const row of state.rows) {
+        const ts = Date.parse(row[dateCol]);
+        if (!isNaN(ts) && ts >= cutoff) recent++;
+      }
+    }
+    animateNumber(els.statRecent, recent);
+
+    // Unique values of the chosen field
+    const uniqField = state.prefs.uniqueField;
+    const uniqSet = new Set();
+    if (uniqField) {
+      for (const row of state.rows) {
+        const v = row[uniqField];
+        if (v != null && v !== "") uniqSet.add(typeof v === "object" ? JSON.stringify(v) : String(v));
+      }
+    }
+    animateNumber(els.statUnique, uniqSet.size);
+    els.statUniqueLabel.textContent = uniqField ? `Unique ${uniqField}` : "Unique values";
+
+    renderRingChart();
+    renderGrowthChart();
+    renderBarChart();
+    renderRecentSubmissions();
+    renderFieldSummary();
+  }
+
+  function groupCounts(col) {
+    const counts = {};
+    for (const row of state.rows) {
+      const raw = row[col];
+      const key = raw == null || raw === "" ? "(empty)" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }
+
+  function renderRingChart() {
+    if (state.charts.ring) { state.charts.ring.destroy(); state.charts.ring = null; }
+    const col = state.prefs.ringField;
+    if (!col) { els.categoryList.innerHTML = '<div class="empty-hint">Pick a column to see the breakdown.</div>'; return; }
+    const entries = groupCounts(col);
+    const top = entries.slice(0, MAX_SLICES);
+    const otherCount = entries.slice(MAX_SLICES).reduce((s, [, n]) => s + n, 0);
+    if (otherCount > 0) top.push(["(other)", otherCount]);
+
+    const total = top.reduce((s, [, n]) => s + n, 0);
+    const colors = top.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]);
+
+    state.charts.ring = new Chart(els.ringChart, {
+      type: "doughnut",
+      data: {
+        labels: top.map(e => e[0]),
+        datasets: [{ data: top.map(e => e[1]), backgroundColor: colors, borderWidth: 2, borderColor: "#fff", hoverOffset: 6 }],
+      },
+      options: {
+        cutout: "68%",
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } } },
+        animation: { animateRotate: true, duration: 900 },
+      },
+    });
+
+    els.ringCenterNum.textContent = total.toLocaleString();
+
+    els.categoryList.innerHTML = top.map(([label, count], i) => {
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      const color = colors[i];
+      return `
+        <div class="cat-row">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0">
+              <span style="width:10px;height:10px;border-radius:50%;background:${color};display:inline-block;flex-shrink:0"></span>
+              <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</span>
+            </div>
+            <span style="font-size:12px;color:var(--muted);flex-shrink:0;margin-left:8px">${count} · ${pct}%</span>
+          </div>
+          <div class="ci-progress"><div class="ci-progress-bar" style="background:${color};width:${pct}%"></div></div>
+        </div>`;
+    }).join("");
+  }
+
+  function renderGrowthChart() {
+    if (state.charts.growth) { state.charts.growth.destroy(); state.charts.growth = null; }
+    const dateCol = state.prefs.dateField || (state.dateColumns.includes("_submission_time") ? "_submission_time" : state.dateColumns[0]);
+    if (!dateCol) return;
+    const bucket = state.prefs.timeBucket || "month";
+    const counts = new Map();
+    for (const row of state.rows) {
+      const ts = Date.parse(row[dateCol]);
+      if (isNaN(ts)) continue;
+      const k = bucketKey(new Date(ts), bucket);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    const ctx = els.growthChart.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 200);
+    grad.addColorStop(0, "rgba(200,146,26,0.30)");
+    grad.addColorStop(1, "rgba(200,146,26,0.00)");
+
+    state.charts.growth = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: sorted.map(e => e[0]),
+        datasets: [{
+          label: "Submissions",
+          data: sorted.map(e => e[1]),
+          borderColor: "#c8921a",
+          backgroundColor: grad,
+          borderWidth: 2.5,
+          tension: 0.4,
+          fill: true,
+          pointBackgroundColor: "#c8921a",
+          pointBorderColor: "#fff",
+          pointBorderWidth: 2,
+          pointRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: "rgba(0,0,0,0.04)" } },
+          y: { grid: { color: "rgba(0,0,0,0.04)" }, beginAtZero: true, ticks: { precision: 0 } },
+        },
+        animation: { duration: 900 },
+      },
+    });
+  }
+
+  function renderBarChart() {
+    if (state.charts.bar) { state.charts.bar.destroy(); state.charts.bar = null; }
+    const col = state.prefs.barField;
+    if (!col) return;
+    const entries = groupCounts(col);
+    const top = entries.slice(0, MAX_SLICES);
+    const otherCount = entries.slice(MAX_SLICES).reduce((s, [, n]) => s + n, 0);
+    if (otherCount > 0) top.push(["(other)", otherCount]);
+    const colors = top.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]);
+
+    state.charts.bar = new Chart(els.barChart, {
+      type: "bar",
+      data: {
+        labels: top.map(e => e[0]),
+        datasets: [{
+          label: col,
+          data: top.map(e => e[1]),
+          backgroundColor: colors.map(c => c + "dd"),
+          borderRadius: 6,
+          borderSkipped: false,
+        }],
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: "rgba(0,0,0,0.04)" }, beginAtZero: true, ticks: { precision: 0 } },
+          y: { grid: { display: false } },
+        },
+        animation: { duration: 900 },
+      },
+    });
+  }
+
+  function renderRecentSubmissions() {
+    const dateCol = state.prefs.dateField || "_submission_time";
+    const labelCol = pickLabelColumn();
+    const subCol = pickSubColumn(labelCol);
+    const sorted = [...state.rows].sort((a, b) => {
+      const ta = Date.parse(a[dateCol]) || 0;
+      const tb = Date.parse(b[dateCol]) || 0;
+      return tb - ta;
+    });
+    const top = sorted.slice(0, 5);
+    if (top.length === 0) {
+      els.recentSubmissionsList.innerHTML = '<div class="empty-hint"><i class="bi bi-inbox" style="font-size:28px;display:block;margin-bottom:8px"></i>No submissions yet.</div>';
+      return;
+    }
+    els.recentSubmissionsList.innerHTML = top.map(row => {
+      const name = String(row[labelCol] || "—");
+      const sub = subCol ? String(row[subCol] || "") : "";
+      const when = dateCol ? formatDate(row[dateCol]) : "";
+      const initials = name.split(/\s+/).map(s => s[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
+      return `
+        <div class="student-card">
+          <div class="student-avatar">${esc(initials)}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</div>
+            <div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sub)} ${when ? " · " + esc(when) : ""}</div>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  function pickLabelColumn() {
+    const preferred = ["name", "full_name", "student_name", "first_name", "title"];
+    for (const p of preferred) {
+      const match = state.columns.find(c => c.toLowerCase().includes(p));
+      if (match) return match;
+    }
+    return state.columns.find(c => !state.dateColumns.includes(c)) || state.columns[0];
+  }
+  function pickSubColumn(skip) {
+    const preferred = ["university", "school", "campus", "course", "email", "phone"];
+    for (const p of preferred) {
+      const match = state.columns.find(c => c !== skip && c.toLowerCase().includes(p));
+      if (match) return match;
+    }
+    return state.columns.find(c => c !== skip && !state.dateColumns.includes(c)) || null;
+  }
+
+  function renderFieldSummary() {
+    if (state.columns.length === 0) {
+      els.fieldSummaryList.innerHTML = '<div class="empty-hint">No fields detected.</div>';
+      return;
+    }
+    const items = state.columns.slice(0, 10).map(c => {
+      let filled = 0;
+      for (const row of state.rows) {
+        const v = row[c];
+        if (v != null && v !== "") filled++;
+      }
+      const pct = state.rows.length ? Math.round((filled / state.rows.length) * 100) : 0;
+      const kind = state.dateColumns.includes(c) ? "date" : state.categoricalColumns.includes(c) ? "category" : "field";
+      return `
+        <div class="cat-row" style="padding:8px 4px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px">
+            <span style="font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c)}</span>
+            <span class="badge-ci badge-type" style="font-size:9px;padding:1px 7px">${kind}</span>
+          </div>
+          <div class="ci-progress"><div class="ci-progress-bar" style="background:#5c85f5;width:${pct}%"></div></div>
+          <div style="font-size:10px;color:var(--muted);margin-top:2px">${filled}/${state.rows.length} filled · ${pct}%</div>
+        </div>`;
+    }).join("");
+    const more = state.columns.length > 10 ? `<div style="font-size:11px;color:var(--muted);padding:8px 4px 0;text-align:center">+ ${state.columns.length - 10} more fields</div>` : "";
+    els.fieldSummaryList.innerHTML = items + more;
+  }
+
+  // ─── SUBMISSIONS RENDER ────────────────────────────────────────
+  function renderSubmissions() {
+    const rows = getFilteredRows();
+    els.subsStatTotal.textContent = state.rows.length.toLocaleString();
+    els.subsStatShowing.textContent = rows.length.toLocaleString();
+    els.subsStatCols.textContent = state.columns.length;
+    els.subsStatRefresh.textContent = state.lastRefresh ? state.lastRefresh.toLocaleString() : "—";
+
+    els.tableHead.innerHTML = state.columns.map(c => {
+      const arrow = state.sortBy === c ? (state.sortDir === 1 ? " ▲" : " ▼") : "";
+      const w = state.columnWidths[c];
+      const style = w ? ` style="width:${w}px;min-width:${w}px;max-width:${w}px;"` : "";
+      return `<th data-col="${attr(c)}"${style}>${esc(c)}${arrow}<span class="col-resizer" data-col="${attr(c)}"></span></th>`;
+    }).join("");
+
+    if (rows.length === 0) {
+      els.tableBody.innerHTML = "";
+      els.emptyState.hidden = false;
+      return;
+    }
+    els.emptyState.hidden = true;
+    els.tableBody.innerHTML = rows.map(row => {
+      return "<tr>" + state.columns.map(c => {
+        const v = row[c];
+        const txt = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+        return `<td title="${attr(txt)}">${esc(txt)}</td>`;
+      }).join("") + "</tr>";
+    }).join("");
   }
 
   function getFilteredRows() {
-    const q = els.search.value.trim().toLowerCase();
+    const q = (els.searchInput.value || "").trim().toLowerCase();
     const col = els.columnFilter.value;
     const dateCol = els.dateField.value;
     const fromTs = els.dateFrom.value ? Date.parse(els.dateFrom.value) : null;
-    const toTs = els.dateTo.value ? Date.parse(els.dateTo.value) + 86400000 : null; // inclusive end-of-day
+    const toTs = els.dateTo.value ? Date.parse(els.dateTo.value) + 86400000 : null;
 
     let rows = state.rows.filter(row => {
       if (dateCol && (fromTs != null || toTs != null)) {
-        const v = row[dateCol];
-        const ts = v ? Date.parse(v) : NaN;
+        const ts = Date.parse(row[dateCol]);
         if (isNaN(ts)) return false;
         if (fromTs != null && ts < fromTs) return false;
         if (toTs != null && ts >= toTs) return false;
@@ -193,7 +586,6 @@
       }
       return true;
     });
-
     if (state.sortBy) {
       const dir = state.sortDir;
       rows = [...rows].sort((a, b) => {
@@ -209,147 +601,68 @@
     return rows;
   }
 
-  function renderAll() {
-    renderTable();
-    renderCharts();
-  }
+  // ─── REPORTS RENDER ────────────────────────────────────────────
+  function renderReports() {
+    els.reportTotal.textContent = state.rows.length.toLocaleString();
+    els.reportFields.textContent = state.columns.length;
 
-  function renderTable() {
-    const rows = getFilteredRows();
-    els.statShowing.textContent = rows.length.toLocaleString();
+    const dateCol = state.prefs.dateField || "_submission_time";
+    const fromTs = els.reportDateFrom.value ? Date.parse(els.reportDateFrom.value) : null;
+    const toTs = els.reportDateTo.value ? Date.parse(els.reportDateTo.value) + 86400000 : null;
 
-    els.tableHead.innerHTML = state.columns.map(c => {
-      const arrow = state.sortBy === c ? (state.sortDir === 1 ? " ▲" : " ▼") : "";
-      const w = state.columnWidths[c];
-      const style = w ? ` style="width:${w}px;min-width:${w}px;max-width:${w}px;"` : "";
-      return `<th data-col="${escapeAttr(c)}"${style}><span class="col-label">${escapeHtml(c)}${arrow}</span><span class="col-resizer" data-col="${escapeAttr(c)}"></span></th>`;
-    }).join("");
-
-    if (rows.length === 0) {
-      els.tableBody.innerHTML = "";
-      show(els.emptyState);
-      return;
+    let inRange = 0, earliest = null;
+    for (const row of state.rows) {
+      const ts = Date.parse(row[dateCol]);
+      if (!isNaN(ts)) {
+        if (earliest == null || ts < earliest) earliest = ts;
+        if ((fromTs == null || ts >= fromTs) && (toTs == null || ts < toTs)) inRange++;
+      }
     }
-    hide(els.emptyState);
-    els.tableBody.innerHTML = rows.map(row => {
-      return "<tr>" + state.columns.map(c => {
-        const v = row[c];
-        const txt = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-        return `<td title="${escapeAttr(txt)}">${escapeHtml(txt)}</td>`;
-      }).join("") + "</tr>";
-    }).join("");
+    if (fromTs == null && toTs == null) inRange = state.rows.length;
+    els.reportInRange.textContent = inRange.toLocaleString();
+    els.reportEarliest.textContent = earliest ? new Date(earliest).toLocaleDateString() : "—";
   }
 
-  function renderCharts() {
-    const rows = getFilteredRows();
-    renderCountChart(rows);
-    renderTimeChart(rows);
-  }
-
-  function renderCountChart(rows) {
-    const groupCol = els.chartGroupBy.value;
-    if (state.countChart) { state.countChart.destroy(); state.countChart = null; }
-    if (!groupCol) return;
-    const counts = {};
-    for (const row of rows) {
-      const raw = row[groupCol];
-      const key = raw == null || raw === "" ? "(empty)" : typeof raw === "object" ? JSON.stringify(raw) : String(raw);
-      counts[key] = (counts[key] || 0) + 1;
-    }
-    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-    const top = entries.slice(0, MAX_CHART_SLICES);
-    const otherCount = entries.slice(MAX_CHART_SLICES).reduce((s, [, n]) => s + n, 0);
-    if (otherCount > 0) top.push(["(other)", otherCount]);
-    state.countChart = new Chart(els.countCanvas, {
-      type: "bar",
-      data: {
-        labels: top.map(e => e[0]),
-        datasets: [{ label: `Count by ${groupCol}`, data: top.map(e => e[1]), backgroundColor: "#2563eb" }],
-      },
-      options: {
-        indexAxis: "y",
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-      },
+  function reportFilteredRows() {
+    const dateCol = state.prefs.dateField || "_submission_time";
+    const fromTs = els.reportDateFrom.value ? Date.parse(els.reportDateFrom.value) : null;
+    const toTs = els.reportDateTo.value ? Date.parse(els.reportDateTo.value) + 86400000 : null;
+    if (fromTs == null && toTs == null) return state.rows;
+    return state.rows.filter(row => {
+      const ts = Date.parse(row[dateCol]);
+      if (isNaN(ts)) return false;
+      if (fromTs != null && ts < fromTs) return false;
+      if (toTs != null && ts >= toTs) return false;
+      return true;
     });
   }
 
-  function renderTimeChart(rows) {
-    const dateCol = els.dateField.value || (state.dateColumns.includes("_submission_time") ? "_submission_time" : state.dateColumns[0]);
-    if (state.timeChart) { state.timeChart.destroy(); state.timeChart = null; }
-    if (!dateCol) return;
-    const bucket = els.timeBucket.value || "month";
-    const counts = new Map();
-    for (const row of rows) {
-      const v = row[dateCol];
-      const ts = v ? Date.parse(v) : NaN;
-      if (isNaN(ts)) continue;
-      const key = bucketKey(new Date(ts), bucket);
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    state.timeChart = new Chart(els.timeCanvas, {
-      type: "line",
-      data: {
-        labels: sorted.map(e => e[0]),
-        datasets: [{
-          label: `Submissions (${bucket})`,
-          data: sorted.map(e => e[1]),
-          borderColor: "#1e3a8a",
-          backgroundColor: "rgba(30,58,138,0.15)",
-          tension: 0.25,
-          fill: true,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
-      },
-    });
-  }
-
-  function bucketKey(d, bucket) {
-    const pad = n => String(n).padStart(2, "0");
-    if (bucket === "day") return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    if (bucket === "week") {
-      const onejan = new Date(d.getFullYear(), 0, 1);
-      const week = Math.ceil(((d - onejan) / 86400000 + onejan.getDay() + 1) / 7);
-      return `${d.getFullYear()}-W${pad(week)}`;
-    }
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-  }
-
-  function exportCsv() {
-    const rows = getFilteredRows();
+  // ─── EXPORTS ───────────────────────────────────────────────────
+  function exportCsv(rows) {
     const header = state.columns.join(",");
     const body = rows.map(row => state.columns.map(c => csvCell(row[c])).join(",")).join("\n");
     const blob = new Blob([header + "\n" + body], { type: "text/csv;charset=utf-8;" });
     downloadBlob(blob, `campus-impact-${timestamp()}.csv`);
   }
-
-  function exportPdf() {
-    const rows = getFilteredRows();
+  function exportPdf(rows, subtitle) {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
-    doc.setFontSize(14);
-    doc.text("Campus Impact Submissions", 40, 40);
-    doc.setFontSize(9);
-    const dateLine = (els.dateFrom.value || els.dateTo.value)
-      ? ` — ${els.dateFrom.value || "…"} to ${els.dateTo.value || "…"}`
-      : "";
-    doc.text(`Exported ${new Date().toLocaleString()} — ${rows.length} rows${dateLine}`, 40, 58);
+    doc.setFontSize(16);
+    doc.setTextColor(26, 31, 54);
+    doc.text("Campus Impact — TAG SCT Changanyikeni", 40, 44);
+    doc.setFontSize(10);
+    doc.setTextColor(107, 114, 128);
+    doc.text(`Exported ${new Date().toLocaleString()} · ${rows.length} rows${subtitle ? " · " + subtitle : ""}`, 40, 62);
     doc.autoTable({
-      startY: 72,
+      startY: 78,
       head: [state.columns],
       body: rows.map(row => state.columns.map(c => {
         const v = row[c];
         return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
       })),
       styles: { fontSize: 7, cellPadding: 3, overflow: "linebreak" },
-      headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+      headStyles: { fillColor: [176, 125, 14], textColor: 255 },
+      alternateRowStyles: { fillColor: [245, 247, 252] },
       margin: { left: 20, right: 20 },
     });
     doc.save(`campus-impact-${timestamp()}.pdf`);
@@ -361,11 +674,6 @@
     if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   }
-  function timestamp() {
-    const d = new Date();
-    const pad = n => String(n).padStart(2, "0");
-    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
-  }
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -373,12 +681,50 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function escapeHtml(s) {
+
+  // ─── UTILS ─────────────────────────────────────────────────────
+  function timestamp() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  }
+  function bucketKey(d, bucket) {
+    const p = n => String(n).padStart(2, "0");
+    if (bucket === "day") return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    if (bucket === "week") {
+      const onejan = new Date(d.getFullYear(), 0, 1);
+      const week = Math.ceil(((d - onejan) / 86400000 + onejan.getDay() + 1) / 7);
+      return `${d.getFullYear()}-W${p(week)}`;
+    }
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}`;
+  }
+  function formatDate(v) {
+    const ts = Date.parse(v);
+    if (isNaN(ts)) return "";
+    const d = new Date(ts);
+    return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+  }
+  function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-  function escapeAttr(s) { return escapeHtml(s); }
+  function attr(s) { return esc(s); }
 
-  // ─── Column resizing ─────────────────────────────────────────────────────
+  function animateNumber(el, target) {
+    const dur = 900;
+    const start = parseInt((el.textContent || "0").replace(/,/g, ""), 10) || 0;
+    const diff = target - start;
+    const t0 = performance.now();
+    function tick(now) {
+      const t = Math.min((now - t0) / dur, 1);
+      const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+      el.textContent = Math.round(start + diff * eased).toLocaleString();
+      if (t < 1) requestAnimationFrame(tick);
+      else el.textContent = target.toLocaleString();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ─── COLUMN RESIZING ───────────────────────────────────────────
   let resizing = null;
   els.tableHead.addEventListener("mousedown", (e) => {
     const handle = e.target.closest(".col-resizer");
@@ -408,39 +754,47 @@
     document.body.style.cursor = "";
   });
 
-  // ─── Wiring ──────────────────────────────────────────────────────────────
+  // ─── WIRING ────────────────────────────────────────────────────
   els.loginForm.addEventListener("submit", (e) => {
     e.preventDefault();
     state.password = els.passwordInput.value;
     sessionStorage.setItem(STORAGE_KEY, state.password);
-    hide(els.loginError);
     fetchSubmissions();
   });
-
   els.refreshBtn.addEventListener("click", fetchSubmissions);
   els.retryBtn.addEventListener("click", fetchSubmissions);
-  els.exportCsvBtn.addEventListener("click", exportCsv);
-  els.exportPdfBtn.addEventListener("click", exportPdf);
   els.logoutBtn.addEventListener("click", () => {
     state.password = "";
     sessionStorage.removeItem(STORAGE_KEY);
     state.rows = []; state.columns = [];
-    hideAllSections();
-    show(els.login);
-    hide(els.logoutBtn);
+    showLogin();
   });
 
-  els.search.addEventListener("input", renderAll);
-  els.columnFilter.addEventListener("change", renderAll);
-  els.dateField.addEventListener("change", () => { savePrefs(); renderAll(); });
-  els.dateFrom.addEventListener("change", () => { savePrefs(); renderAll(); });
-  els.dateTo.addEventListener("change", () => { savePrefs(); renderAll(); });
+  els.menuToggle.addEventListener("click", () => {
+    els.sidebar.classList.toggle("open");
+    els.sidebarOverlay.classList.toggle("active");
+  });
+  els.sidebarOverlay.addEventListener("click", closeSidebar);
+
+  window.addEventListener("hashchange", renderRoute);
+
+  // Dashboard pickers
+  els.uniqueFieldPicker.addEventListener("change", () => { state.prefs.uniqueField = els.uniqueFieldPicker.value; savePrefs(); renderDashboard(); });
+  els.ringFieldPicker.addEventListener("change", () => { state.prefs.ringField = els.ringFieldPicker.value; savePrefs(); renderRingChart(); });
+  els.barFieldPicker.addEventListener("change", () => { state.prefs.barField = els.barFieldPicker.value; savePrefs(); renderBarChart(); });
+  els.timeBucketPicker.addEventListener("change", () => { state.prefs.timeBucket = els.timeBucketPicker.value; savePrefs(); renderGrowthChart(); });
+
+  // Submissions filters
+  els.searchInput.addEventListener("input", renderSubmissions);
+  els.columnFilter.addEventListener("change", renderSubmissions);
+  els.dateField.addEventListener("change", () => { state.prefs.dateField = els.dateField.value; savePrefs(); renderSubmissions(); });
+  els.dateFrom.addEventListener("change", () => { state.prefs.dateFrom = els.dateFrom.value; savePrefs(); renderSubmissions(); });
+  els.dateTo.addEventListener("change", () => { state.prefs.dateTo = els.dateTo.value; savePrefs(); renderSubmissions(); });
   els.clearDatesBtn.addEventListener("click", () => {
     els.dateFrom.value = ""; els.dateTo.value = "";
-    savePrefs(); renderAll();
+    state.prefs.dateFrom = ""; state.prefs.dateTo = "";
+    savePrefs(); renderSubmissions();
   });
-  els.chartGroupBy.addEventListener("change", () => { savePrefs(); renderCharts(); });
-  els.timeBucket.addEventListener("change", () => { savePrefs(); renderCharts(); });
 
   els.tableHead.addEventListener("click", (e) => {
     if (e.target.closest(".col-resizer")) return;
@@ -449,8 +803,28 @@
     const col = th.dataset.col;
     if (state.sortBy === col) state.sortDir *= -1;
     else { state.sortBy = col; state.sortDir = 1; }
-    renderTable();
+    renderSubmissions();
   });
 
+  els.exportCsvBtn.addEventListener("click", () => exportCsv(getFilteredRows()));
+  els.exportPdfBtn.addEventListener("click", () => {
+    const sub = (els.dateFrom.value || els.dateTo.value) ? `${els.dateFrom.value || "…"} → ${els.dateTo.value || "…"}` : "";
+    exportPdf(getFilteredRows(), sub);
+  });
+  els.dashDownloadPdf.addEventListener("click", () => exportPdf(state.rows, ""));
+  els.navDownloadPdf.addEventListener("click", (e) => { e.preventDefault(); exportPdf(state.rows, ""); });
+
+  // Reports
+  els.reportDateFrom.addEventListener("change", renderReports);
+  els.reportDateTo.addEventListener("change", renderReports);
+  els.reportPdfBtn.addEventListener("click", () => {
+    const rows = reportFilteredRows();
+    const sub = (els.reportDateFrom.value || els.reportDateTo.value) ? `${els.reportDateFrom.value || "…"} → ${els.reportDateTo.value || "…"}` : "";
+    exportPdf(rows, sub);
+  });
+  els.reportCsvBtn.addEventListener("click", () => exportCsv(reportFilteredRows()));
+
+  // ─── BOOT ──────────────────────────────────────────────────────
+  if (!location.hash) location.hash = "#/dashboard";
   fetchSubmissions();
 })();
