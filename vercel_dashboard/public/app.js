@@ -4,7 +4,7 @@
   const PREFS_KEY = "campus_impact_prefs";
   const HIDDEN_PREFIXES = ["_", "formhub/", "meta/"];
   const ALWAYS_SHOW = new Set(["_submission_time"]);
-  const GOAL = 3000;
+  const GOAL = 1000;
   const CHART_PALETTE = [
     "#c8921a", "#5c85f5", "#2ecc71", "#ab7cf5", "#e67e22",
     "#e74c3c", "#1abc9c", "#9b59b6", "#f39c12", "#34495e",
@@ -25,10 +25,17 @@
   // ─── COLUMN PATTERNS — detect Kobo fields regardless of exact name
   const COLUMN_PATTERNS = [
     { key: "name",       display: "Student Name",       patterns: [/full.?name/i, /student.?name/i, /^fullname$/i, /^name$/i] },
-    { key: "email",      display: "Email",              patterns: [/e-?mail/i] },
-    { key: "phone",      display: "Phone",              patterns: [/phone/i, /mobile/i, /^tel$/i] },
+    { key: "email",      display: "Email Address",      patterns: [/e-?mail/i] },
+    { key: "phone",      display: "Phone Number",       patterns: [/phone/i, /mobile/i, /^tel$/i, /contact/i] },
     { key: "university", display: "University",         patterns: [/facility/i, /university/i, /institution/i, /^school$/i, /^college$/i, /campus/i] },
-    { key: "category",   display: "Preferred Category", patterns: [/preferred.*categor/i, /^categor/i, /calling/i, /ministry.*area/i] },
+    { key: "category",   display: "Preferred Category", patterns: [/preferred/i, /categor/i, /calling/i, /ministry.*area/i, /choice/i, /area.*service/i] },
+  ];
+
+  // ─── UNIVERSITY SYNONYMS — different spellings that mean the same place
+  // Match against the trimmed/collapsed raw value (case-insensitive). First match wins.
+  const UNIVERSITY_SYNONYMS = [
+    { canonical: "Water Institute", patterns: [/^WI$/i, /\bMAJI\b/i, /WATER.*INSTIT/i] },
+    { canonical: "EASTC",           patterns: [/^EASTC$/i, /EASTERN.*AFRICA.*STATIST/i] },
   ];
 
   // ─── DOM REFS ──────────────────────────────────────────────────
@@ -225,15 +232,21 @@
   }
 
   // ─── UNIVERSITY NAME CLEANUP ───────────────────────────────────
-  // Normalize so "EASTC" / "Eastc" / " eastc " all collapse to "EASTC".
+  // Collapse whitespace/case variants AND map known synonyms to one canonical name.
+  function canonicalUniversity(raw) {
+    if (raw == null || raw === "") return raw;
+    if (typeof raw === "object") return raw;
+    const s = String(raw).trim().replace(/\s+/g, " ");
+    for (const entry of UNIVERSITY_SYNONYMS) {
+      if (entry.patterns.some(p => p.test(s))) return entry.canonical;
+    }
+    return s.toUpperCase();
+  }
   function normalizeUniversityValues() {
     const col = state.knownColumns.university;
     if (!col) return;
     for (const row of state.rows) {
-      const v = row[col];
-      if (v == null || v === "") continue;
-      if (typeof v === "object") continue;
-      row[col] = String(v).trim().replace(/\s+/g, " ").toUpperCase();
+      row[col] = canonicalUniversity(row[col]);
     }
   }
 
@@ -290,9 +303,10 @@
         ? "_submission_time"
         : (state.dateColumns[0] || "");
     }
-    // Default the configurable bar chart to the detected university column, else first categorical
-    const defaultBar = state.knownColumns.university || state.categoricalColumns[0] || state.columns[0] || "";
-    if (!p.barField || !state.columns.includes(p.barField)) p.barField = defaultBar;
+    // Default the configurable bar chart to the detected category column, else university
+    const allowedBar = [state.knownColumns.category, state.knownColumns.university].filter(Boolean);
+    const defaultBar = allowedBar[0] || state.categoricalColumns[0] || state.columns[0] || "";
+    if (!p.barField || !allowedBar.includes(p.barField)) p.barField = defaultBar;
     if (!p.timeBucket) p.timeBucket = "month";
     savePrefs();
   }
@@ -308,11 +322,17 @@
       if (value && cols.includes(value)) sel.value = value;
     };
 
-    // Submissions filters — restrict to visible columns so dropdowns stay short
+    // Restrict both filter and "group by" dropdowns to our preferred columns only
     const visible = state.visibleColumns.length ? state.visibleColumns : state.columns;
+    // "Group by" doesn't make sense on free-text name/email/phone — keep only categorical ones
+    const barChoices = visible.filter(c =>
+      c === state.knownColumns.university ||
+      c === state.knownColumns.category
+    );
+    const barList = barChoices.length ? barChoices : visible;
     emptyFirstOpts(els.columnFilter, "All columns", visible, "");
     emptyFirstOpts(els.dateField, "(no date filter)", state.dateColumns, state.prefs.dateField);
-    columnOpts(els.barFieldPicker, state.columns, state.prefs.barField);
+    columnOpts(els.barFieldPicker, barList, state.prefs.barField);
     els.timeBucketPicker.value = state.prefs.timeBucket || "month";
 
     if (state.prefs.dateFrom) { els.dateFrom.value = state.prefs.dateFrom; els.reportDateFrom.value = state.prefs.dateFrom; }
@@ -357,7 +377,7 @@
     animateNumber(els.statRemaining, Math.max(GOAL - total, 0));
     requestAnimationFrame(() => {
       els.statProgressBar.style.width = progress + "%";
-      els.statProgressLabel.textContent = `${progress}% of 3,000 goal`;
+      els.statProgressLabel.textContent = `${progress}% of 1,000 goal`;
     });
 
     const dateCol = state.prefs.dateField || (state.dateColumns.includes("_submission_time") ? "_submission_time" : state.dateColumns[0]);
@@ -715,15 +735,57 @@
     downloadBlob(blob, `campus-impact-${timestamp()}.csv`);
   }
   function exportPdf(rows, subtitle) {
-    const cols = state.visibleColumns;
+    // Guarantee university + preferred category are in the export even if the user
+    // hid them from the Submissions table.
+    const cols = [...state.visibleColumns];
+    for (const key of ["university", "category"]) {
+      const c = state.knownColumns[key];
+      if (c && !cols.includes(c)) cols.push(c);
+    }
+
+    // Summarise which universities / categories appear in the exported rows
+    const uniCol = state.knownColumns.university;
+    const catCol = state.knownColumns.category;
+    const uniSet = new Set();
+    const catSet = new Set();
+    for (const row of rows) {
+      if (uniCol) {
+        const v = row[uniCol];
+        if (v != null && v !== "") uniSet.add(String(v));
+      }
+      if (catCol) {
+        for (const k of categorizeValue(row[catCol])) {
+          const lbl = CATEGORY_TARGETS.find(t => t.key === k)?.label || k;
+          catSet.add(lbl);
+        }
+      }
+    }
+    const summarise = (set, max) => {
+      const arr = Array.from(set);
+      if (arr.length === 0) return "—";
+      if (arr.length <= max) return arr.join(", ");
+      return `${arr.slice(0, max).join(", ")} +${arr.length - max} more`;
+    };
+    const uniLine = `Universities: ${summarise(uniSet, 8)}`;
+    const catLine = `Preferred categories: ${summarise(catSet, 8)}`;
+
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
     doc.setFontSize(16); doc.setTextColor(26, 31, 54);
     doc.text("Campus Impact — TAG SCT Changanyikeni", 40, 44);
     doc.setFontSize(10); doc.setTextColor(107, 114, 128);
     doc.text(`Exported ${new Date().toLocaleString()} · ${rows.length} rows${subtitle ? " · " + subtitle : ""}`, 40, 62);
+    doc.setFontSize(9);
+    const wrapW = doc.internal.pageSize.getWidth() - 80;
+    const uniWrapped = doc.splitTextToSize(uniLine, wrapW);
+    const catWrapped = doc.splitTextToSize(catLine, wrapW);
+    doc.text(uniWrapped, 40, 78);
+    const catY = 78 + uniWrapped.length * 11;
+    doc.text(catWrapped, 40, catY);
+    const tableY = catY + catWrapped.length * 11 + 8;
+
     doc.autoTable({
-      startY: 78,
+      startY: tableY,
       head: [cols.map(displayName)],
       body: rows.map(row => cols.map(c => cellForExport(row, c))),
       styles: { fontSize: 8, cellPadding: 4, overflow: "linebreak" },
